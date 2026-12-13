@@ -917,25 +917,23 @@ window.addEventListener('DOMContentLoaded', () => {
                     text.textContent = value;
                     button.append(symbol, text);
                     button.addEventListener('click', async () => {
-                        if (!activeRoom || button.disabled) return;
+                        if (!activeRoom || button.disabled || button.classList.contains('selected')) return;
+                        const previousSelectedIndex = [...answers.children].findIndex((item) => item.classList.contains('selected'));
                         [...answers.children].forEach((item) => item.disabled = true);
-                        button.classList.add('selected');
                         try {
-                            const result = await api('answer', {
+                            await api('answer', {
                                 code: activeRoom.code,
                                 playerId: activeRoom.playerId,
                                 questionIndex: state.currentIndex,
                                 choice: index
                             });
-                            [...answers.children].forEach((item, itemIndex) => {
-                                if (itemIndex === result.correctIndex) item.classList.add('correct');
-                                else if (itemIndex === index) item.classList.add('wrong');
-                            });
-                            $('#answer-feedback').textContent = answerFeedback(state.currentQuestion.scored, result.isCorrect, result.points);
-                            $('#player-score').textContent = result.playerScore.toLocaleString('id-ID') + ' poin';
                             await refreshRoom();
                         } catch (error) {
-                            [...answers.children].forEach((item) => item.disabled = false);
+                            const canChangeAnswer = Date.now() < currentQuestionEndsAt;
+                            [...answers.children].forEach((item, itemIndex) => {
+                                item.disabled = !canChangeAnswer
+                                    || itemIndex === previousSelectedIndex;
+                            });
                             toast(error.message);
                         }
                     });
@@ -943,17 +941,20 @@ window.addEventListener('DOMContentLoaded', () => {
                 });
             }
             if (state.currentQuestion.answered) {
+                const canChangeAnswer = Date.now() < state.questionEndsAt;
                 [...answers.children].forEach((button, index) => {
-                    button.disabled = true;
-                    if (index === state.currentQuestion.selectedIndex) button.classList.add('selected');
-                    if (index === state.currentQuestion.correctIndex) button.classList.add('correct');
-                    else if (index === state.currentQuestion.selectedIndex) button.classList.add('wrong');
+                    const selected = index === state.currentQuestion.selectedIndex;
+                    const correct = index === state.currentQuestion.correctIndex;
+                    button.disabled = !canChangeAnswer || selected;
+                    button.classList.toggle('selected', selected);
+                    button.classList.toggle('correct', correct);
+                    button.classList.toggle('wrong', selected && !correct);
                 });
                 $('#answer-feedback').textContent = answerFeedback(
                     state.currentQuestion.scored,
                     state.currentQuestion.isCorrect,
                     state.currentQuestion.points
-                );
+                ) + (canChangeAnswer ? ' Kamu masih bisa mengganti sebelum waktu habis.' : '');
             }
         } else if (state.status === 'finished') {
             $('#player-result').textContent = 'Kamu menjawab benar ' + state.playerScoredCorrectCount + ' dari ' + state.scoredQuestionCount + ' soal berpoin dan mendapat ' + state.playerScore.toLocaleString('id-ID') + ' poin. Soal jebakan tidak dihitung dalam ranking.';

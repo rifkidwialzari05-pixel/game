@@ -433,16 +433,36 @@ async function updateRoom(body, action) {
                 || !room.questions[index]
                 || choice < 0
                 || choice >= room.questions[index].options.length
-                || player.answers[index]
             ) {
                 throw new HttpError(409, "Jawaban sudah dikirim atau soal sudah berganti.");
             }
             const question = room.questions[index];
+            const previousAnswer = player.answers[index];
+            if (previousAnswer && previousAnswer.choice === choice) {
+                return {
+                    isCorrect: previousAnswer.isCorrect,
+                    correctIndex: question.correctIndex,
+                    points: previousAnswer.points,
+                    playerScore: player.score,
+                    playerCorrectCount: player.correctCount,
+                    playerScoredCorrectCount: player.scoredCorrectCount,
+                };
+            }
             const isCorrect = choice === question.correctIndex;
             const elapsedMs = Math.max(0, Date.now() - room.currentStartedAt);
             const points = isCorrect && question.scored
                 ? Math.max(MINIMUM_SCORE, SCORE_PER_CORRECT_ANSWER - Math.floor(elapsedMs / 1000) * SPEED_PENALTY_PER_SECOND)
                 : 0;
+            if (previousAnswer) {
+                player.score -= previousAnswer.points;
+                if (previousAnswer.isCorrect) {
+                    player.correctCount -= 1;
+                    if (question.scored) {
+                        player.scoredCorrectCount -= 1;
+                        player.scoredResponseMs -= previousAnswer.elapsedMs;
+                    }
+                }
+            }
             player.answers[index] = {choice, isCorrect, points, elapsedMs};
             if (isCorrect) player.correctCount += 1;
             if (isCorrect && question.scored) {
