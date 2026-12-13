@@ -105,6 +105,9 @@
         .answer-button.correct::after { content: "BENAR"; margin-left: auto; padding: 4px 6px; border-radius: 6px; background: var(--mint); color: #122a29; font-size: 9px; font-weight: 900; }
         .answer-button.wrong::after { content: "SALAH"; margin-left: auto; padding: 4px 6px; border-radius: 6px; background: var(--pink); color: #36131f; font-size: 9px; font-weight: 900; }
         .host-option-count { min-width: 48px; padding: 6px 8px; border-radius: 8px; background: #ffffff0d; color: #cfd1e7; font-size: 11px; font-weight: 900; text-align: center; }
+        .host-options-empty { grid-column: 1 / -1; padding: 18px; border: 1px dashed #ffffff20; border-radius: 12px; color: var(--muted); text-align: center; }
+        .sync-status { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 11px; }
+        .sync-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 10px #55e1bd88; }
         .host-option-bar { height: 5px; margin-top: 7px; border-radius: 999px; background: #ffffff10; overflow: hidden; }
         .host-option-bar span { height: 100%; display: block; border-radius: inherit; background: #9673ff; }
         .music-controls { display: flex; align-items: center; gap: 7px; }
@@ -285,6 +288,7 @@
                     <div class="live-top">
                         <div class="code-label" id="host-question-count"></div>
                         <div style="display:flex;gap:8px;align-items:center">
+                            <span class="sync-status"><span class="sync-dot"></span>Sinkron</span>
                             <div class="live-counter" id="answer-counter">✓ 0 jawaban benar</div>
                             <div class="countdown" id="host-countdown">10</div>
                         </div>
@@ -802,7 +806,7 @@ window.addEventListener('DOMContentLoaded', () => {
         $('#host-lobby-count').textContent = String(state.playerCount);
         const lobby = $('#host-lobby-players');
         lobby.replaceChildren();
-        state.players.slice(0, 12).forEach((player) => {
+        state.players.forEach((player) => {
             const chip = document.createElement('span');
             chip.className = 'player-chip';
             chip.appendChild(avatarElement(player.name, true));
@@ -826,6 +830,12 @@ window.addEventListener('DOMContentLoaded', () => {
                 : 'Semua pemain sudah menjawab! 🎉';
             const options = $('#host-options');
             options.replaceChildren();
+            if (!Array.isArray(state.currentQuestion.options) || state.currentQuestion.options.length === 0) {
+                const empty = document.createElement('div');
+                empty.className = 'host-options-empty';
+                empty.textContent = 'Memuat pilihan jawaban...';
+                options.appendChild(empty);
+            }
             state.currentQuestion.options.forEach((value, index) => {
                 const item = document.createElement('div');
                 item.className = 'host-option' + (index === state.currentQuestion.correctIndex ? ' correct' : '');
@@ -969,14 +979,14 @@ window.addEventListener('DOMContentLoaded', () => {
         } catch (error) {
             toast(error.message);
             clearInterval(pollTimer);
-            pollTimer = null;
+            pollTimer = setInterval(poll, 1500);
         }
     }
 
     function beginPolling() {
         clearInterval(pollTimer);
         clearInterval(countdownTimer);
-        pollTimer = setInterval(poll, 700);
+        pollTimer = setInterval(poll, 300);
         countdownTimer = setInterval(updateCountdown, 250);
     }
 
