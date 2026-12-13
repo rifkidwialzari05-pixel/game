@@ -467,6 +467,18 @@ window.addEventListener('DOMContentLoaded', () => {
         if (musicGain) musicGain.gain.value = Number(event.target.value) / 100;
     });
 
+    function renderQuestionImage(id, image) {
+        const node = $('#' + id);
+        if (!node) return;
+        if (image) {
+            if (node.getAttribute('src') !== image) node.src = image;
+            node.classList.remove('hidden');
+        } else {
+            node.removeAttribute('src');
+            node.classList.add('hidden');
+        }
+    }
+
     function updateCountdown() {
         if (!currentQuestionEndsAt) return;
         const remaining = Math.max(0, Math.ceil((currentQuestionEndsAt - Date.now()) / 1000));
@@ -477,18 +489,6 @@ window.addEventListener('DOMContentLoaded', () => {
             node.classList.toggle('danger', remaining <= 3);
             if (remaining === 0) {
                 document.querySelectorAll('.answer-button').forEach((button) => button.disabled = true);
-            }
-
-            function renderQuestionImage(id, image) {
-                const node = $('#' + id);
-                if (!node) return;
-                if (image) {
-                    node.src = image;
-                    node.classList.remove('hidden');
-                } else {
-                    node.removeAttribute('src');
-                    node.classList.add('hidden');
-                }
             }
         });
     }
@@ -555,8 +555,10 @@ window.addEventListener('DOMContentLoaded', () => {
                     card.dataset.image = await resizeQuestionImage(file);
                     preview.src = card.dataset.image;
                     preview.classList.add('visible');
-                } catch {
-                    toast('Gambar tidak dapat dibaca. Pilih file JPG, PNG, atau WebP.');
+                } catch (error) {
+                    toast(error.message === 'IMAGE_TOO_LARGE'
+                        ? 'Gambar terlalu besar setelah dikompres. Pilih gambar yang lebih kecil.'
+                        : 'Gambar tidak dapat dibaca. Pilih file JPG, PNG, atau WebP.');
                 }
             });
             card.appendChild(imageField);
@@ -623,7 +625,14 @@ window.addEventListener('DOMContentLoaded', () => {
                         return;
                     }
                     context.drawImage(image, 0, 0, canvas.width, canvas.height);
-                    resolve(canvas.toDataURL('image/jpeg', 0.78));
+                    for (const quality of [0.78, 0.65, 0.52, 0.4]) {
+                        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+                        if (dataUrl.length <= 850000) {
+                            resolve(dataUrl);
+                            return;
+                        }
+                    }
+                    reject(new Error('IMAGE_TOO_LARGE'));
                 };
                 image.src = reader.result;
             };

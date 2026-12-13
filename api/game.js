@@ -6,6 +6,7 @@ const SCORE_PER_CORRECT_ANSWER = 1000;
 const SPEED_PENALTY_PER_SECOND = 30;
 const MINIMUM_SCORE = 100;
 const QUESTION_DURATION_MS = 10 * 1000;
+const MAX_QUESTION_IMAGE_LENGTH = 900_000;
 
 class HttpError extends Error {
     constructor(status, message) {
@@ -234,10 +235,13 @@ function validateQuestions(input) {
             throw new HttpError(422, `Format soal ${index + 1} tidak valid.`);
         }
         const text = cleanText(question.text, 240);
-        const image = typeof question.image === "string"
-            && /^data:image\/(jpeg|png|webp);base64,/i.test(question.image)
-            ? question.image.slice(0, 900000)
-            : "";
+        const image = typeof question.image === "string" ? question.image : "";
+        if (image && !/^data:image\/(jpeg|png|webp);base64,/i.test(image)) {
+            throw new HttpError(422, `Format gambar soal ${index + 1} tidak didukung.`);
+        }
+        if (image.length > MAX_QUESTION_IMAGE_LENGTH) {
+            throw new HttpError(422, `Gambar soal ${index + 1} terlalu besar. Pilih gambar yang lebih kecil.`);
+        }
         const options = Array.isArray(question.options)
             ? question.options.map((option) => cleanText(option, 120))
             : [];
