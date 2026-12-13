@@ -195,7 +195,8 @@ async function withRoomLock(code, update) {
             locked = true;
             break;
         }
-        await new Promise((resolve) => setTimeout(resolve, 100));
+        const delay = 50 + attempt * 3 + Math.floor(Math.random() * 40);
+        await new Promise((resolve) => setTimeout(resolve, delay));
     }
     if (!locked) {
         throw new HttpError(503, "Game sedang sibuk. Coba lagi sebentar.");
@@ -308,18 +309,40 @@ function advanceExpiredQuestion(room) {
     }
 }
 
+async function loadRoom(code) {
+    const stored = await redis(["GET", `quizora:room:${code}`]);
+    if (!stored) throw new HttpError(404, "Game tidak ditemukan atau sudah kedaluwarsa.");
+    try {
+        return JSON.parse(stored);
+    } catch {
+        throw new HttpError(500, "Data game tidak dapat dibaca.");
+    }
+}
+
+function getAuthorizedRoomState(room, body) {
+    const hostToken = cleanText(body.hostToken, 64);
+    const playerId = cleanText(body.playerId, 24);
+    const isHost = hostToken !== "" && secureEqual(hostToken, room.hostToken);
+    if (isHost) return roomForClient(room, true, null);
+    if (!playerId || !room.players[playerId]) {
+        throw new HttpError(404, "Game tidak ditemukan atau sesi pemain tidak valid.");
+    }
+    return roomForClient(room, false, playerId);
+}
+
 async function getRoomState(body) {
     const code = requireCode(body.code);
-    return withRoomLock(code, (room) => {
-        advanceExpiredQuestion(room);
-        const hostToken = cleanText(body.hostToken, 64);
-        const playerId = cleanText(body.playerId, 24);
-        const isHost = hostToken !== "" && secureEqual(hostToken, room.hostToken);
-        if (isHost) return roomForClient(room, true, null);
-        if (!playerId || !room.players[playerId]) {
-            throw new HttpError(404, "Game tidak ditemukan atau sesi pemain tidak valid.");
-        }
-        return roomForClient(room, false, playerId);
+    const room = await loadRoom(code);
+    const questionExpired =
+        room.status === "playing"
+        && room.currentStartedAt
+        && Date.now() - room.currentStartedAt >= QUESTION_DURATION_MS;
+
+    if (!questionExpired) return getAuthorizedRoomState(room, body);
+
+    return withRoomLock(code, (currentRoom) => {
+        advanceExpiredQuestion(currentRoom);
+        return getAuthorizedRoomState(currentRoom, body);
     });
 }
 
