@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#11142b">
+    <title>Quizora — Main, belajar, juara!</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <style>
+        :root {
+            color-scheme: dark;
+            --bg: #11142b;
+            --panel: #1a1e3a;
+            --panel-light: #222747;
+            --text: #f9f8ff;
+            --muted: #a4a8c4;
+            --purple: #9673ff;
+            --pink: #f070a9;
+            --mint: #55e1bd;
+            --yellow: #ffd166;
+            --line: rgba(255,255,255,.1);
+        }
+        *, *::before, *::after { box-sizing: border-box; }
+        body {
+            min-width: 320px;
+            min-height: 100vh;
+            margin: 0;
+            background: radial-gradient(ellipse at 75% -5%, rgba(119,88,232,.23), transparent 34%), var(--bg);
+            color: var(--text);
+            font-family: "DM Sans", sans-serif;
+        }
+        button, input, textarea { font: inherit; }
+        button { cursor: pointer; }
+        .shell { max-width: 1100px; padding: 0 28px 60px; margin: auto; }
+        header { height: 82px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
+        .brand { display: flex; align-items: center; gap: 11px; color: var(--text); text-decoration: none; font-family: Outfit, sans-serif; font-size: 24px; font-weight: 800; letter-spacing: -.8px; }
+        .brand-mark { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 12px; background: linear-gradient(140deg, #a281ff, #7553ed); color: white; font-size: 19px; box-shadow: 0 6px 20px #8560ec55; }
+        .header-note { color: var(--muted); font-size: 13px; }
+        main { padding-top: 40px; }
+        .hero { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 30px; }
+        .eyebrow { color: var(--mint); font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: 1.8px; }
+        h1, h2, h3, p { margin-top: 0; }
+        h1 { margin: 8px 0; font: 700 clamp(32px, 5vw, 46px)/1.08 Outfit, sans-serif; letter-spacing: -1.5px; }
+        .hero p { margin: 10px 0 0; color: var(--muted); font-size: 15px; }
+        .hero-doodle { color: var(--yellow); font-size: 55px; transform: rotate(9deg); }
+        .tabs { display: flex; width: fit-content; gap: 5px; padding: 5px; margin-bottom: 22px; background: #191c35; border: 1px solid var(--line); border-radius: 14px; }
+        .tab { padding: 10px 19px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font-size: 14px; font-weight: 700; }
+        .tab.active { color: white; background: #353055; box-shadow: inset 0 0 0 1px #ffffff12; }
+        .card { padding: 27px; background: linear-gradient(150deg, #1d2140, #191d37); border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 18px 60px #06081733; }
+        .layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; align-items: start; gap: 20px; }
+        .section-title { margin-bottom: 6px; font: 700 22px Outfit, sans-serif; }
+        .section-desc { margin-bottom: 22px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+        label { display: block; margin-bottom: 8px; color: #e4e3f2; font-size: 13px; font-weight: 700; }
+        input, textarea { width: 100%; padding: 12px 14px; border: 1px solid #ffffff17; border-radius: 11px; outline: none; background: #11142b; color: var(--text); transition: border .18s, box-shadow .18s; }
+        input:focus, textarea:focus { border-color: var(--purple); box-shadow: 0 0 0 3px #9673ff25; }
+        input::placeholder, textarea::placeholder { color: #777c9a; }
+        .field { margin-bottom: 20px; }
+        .question-card { position: relative; margin-bottom: 13px; padding: 17px; background: #171a33; border: 1px solid var(--line); border-radius: 14px; }
+        .question-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+        .question-number { color: #c3b4ff; font-size: 13px; font-weight: 800; }
+        .question-kind { color: var(--mint); font-size: 10px; font-weight: 800; letter-spacing: .8px; }
+        .question-kind.trick { color: var(--yellow); }
+        .question-text { min-height: 72px; resize: vertical; }
+        .option-list { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 12px; }
+        .option-wrap { position: relative; }
+        .option-wrap input[type="text"] { padding-right: 43px; }
+        .correct-pick { position: absolute; top: 50%; right: 12px; width: 19px; height: 19px; margin: 0; transform: translateY(-50%); accent-color: var(--mint); cursor: pointer; }
+        .option-hint { margin: 9px 0 0; color: var(--muted); font-size: 11px; }
+        .btn { display: inline-flex; min-height: 43px; align-items: center; justify-content: center; gap: 8px; padding: 0 17px; border: 1px solid transparent; border-radius: 11px; background: linear-gradient(135deg, #a483ff, #7958ed); color: white; font-size: 13px; font-weight: 800; box-shadow: 0 5px 16px #7758ed30; transition: transform .16s, filter .16s; }
+        .btn:hover { filter: brightness(1.09); transform: translateY(-1px); }
+        .btn:disabled { cursor: not-allowed; opacity: .48; transform: none; }
+        .btn-secondary { background: #ffffff0b; border-color: var(--line); box-shadow: none; color: #e7e5f4; }
+        .btn-wide { width: 100%; min-height: 49px; font-size: 14px; }
+        .side-card { padding: 21px; background: #191d38; border: 1px solid var(--line); border-radius: 16px; }
+        .side-card + .side-card { margin-top: 13px; }
+        .side-title { margin-bottom: 12px; font: 700 15px Outfit, sans-serif; }
+        .side-card p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.65; }
+        .side-step { display: flex; gap: 11px; align-items: flex-start; margin: 12px 0; }
+        .step-dot { flex: 0 0 23px; height: 23px; display: grid; place-items: center; border-radius: 8px; background: #9171f333; color: #c2b2ff; font-size: 11px; font-weight: 800; }
+        .side-step p { padding-top: 3px; }
+        .hidden { display: none !important; }
+        .error { display: none; margin: 0 0 15px; padding: 11px 13px; border: 1px solid #fa718866; border-radius: 10px; background: #fa718814; color: #ff9aaf; font-size: 13px; }
+        .error.visible { display: block; }
+        .success { padding: 13px; border: 1px solid #55e1bd55; border-radius: 11px; background: #55e1bd12; color: #9af4dd; font-size: 13px; }
+        .lobby-grid { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 18px; }
+        .code-label { margin-bottom: 8px; color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: 1.3px; text-transform: uppercase; }
+        .game-code { margin-bottom: 10px; font: 800 clamp(38px, 8vw, 58px)/1 Outfit, sans-serif; letter-spacing: 8px; color: var(--yellow); }
+        .room-title { margin-bottom: 20px; color: #e8e7f2; font: 600 18px Outfit, sans-serif; }
+        .qr-panel { display: grid; justify-items: center; gap: 10px; padding: 18px; border-radius: 15px; background: #fff; color: #30304a; text-align: center; }
+        .qr-panel p { margin: 0; font-size: 11px; font-weight: 700; }
+        #qr-code { min-height: 145px; display: grid; place-items: center; }
+        #qr-code img, #qr-code canvas { display: block; max-width: 145px; max-height: 145px; }
+        .lobby-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 22px; }
+        .live-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 19px; }
+        .live-counter { padding: 8px 12px; border-radius: 10px; background: #55e1bd16; color: var(--mint); font-size: 12px; font-weight: 800; white-space: nowrap; }
+        .live-question { margin: 15px 0 22px; font: 700 clamp(21px, 4vw, 31px)/1.25 Outfit, sans-serif; }
+        .host-options { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
+        .host-option { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 13px; border: 1px solid var(--line); border-radius: 12px; background: #14172e; font-size: 14px; }
+        .host-option.correct { border-color: #55e1bd80; background: #55e1bd13; }
+        .option-symbol { width: 25px; height: 25px; display: grid; flex: 0 0 25px; place-items: center; border-radius: 8px; background: #ffffff12; color: #cfcef0; font-weight: 800; }
+        .host-option.correct .option-symbol { background: var(--mint); color: #122a29; }
+        .host-option-text { flex: 1; }
+        .correct-mark { color: var(--mint); font-size: 11px; font-weight: 800; }
+        .host-bottom { display: flex; justify-content: space-between; align-items: center; gap: 15px; margin-top: 22px; }
+        .host-bottom p { margin: 0; color: var(--muted); font-size: 12px; }
+        .player-strip { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; color: var(--muted); font-size: 12px; }
+        .player-strip strong { color: var(--text); }
+        .podium { display: grid; grid-template-columns: repeat(3, 1fr); align-items: end; gap: 12px; margin: 22px 0; }
+        .podium-slot { min-height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: end; gap: 7px; padding: 13px 8px; border: 1px solid var(--line); border-radius: 14px; background: #15182e; }
+        .podium-slot.first { min-height: 154px; border-color: #ffd16655; background: linear-gradient(180deg, #ffd16612, #15182e); }
+        .podium-place { color: var(--yellow); font-size: 18px; }
+        .podium-slot:nth-child(2) .podium-place { color: #d3d5e0; }
+        .podium-slot:nth-child(3) .podium-place { color: #d29d73; }
+        .podium-name { max-width: 100%; overflow: hidden; color: var(--text); font-size: 12px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+        .podium-score { color: var(--muted); font-size: 11px; }
+        .leader-list { display: grid; gap: 8px; max-height: 270px; overflow: auto; }
+        .leader-row { display: flex; align-items: center; gap: 12px; padding: 12px 13px; border-radius: 11px; background: #15182e; }
+        .leader-rank { width: 25px; color: var(--muted); font-size: 12px; font-weight: 800; text-align: center; }
+        .leader-name { flex: 1; overflow: hidden; font-size: 13px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+        .leader-score { color: #c0adff; font-size: 12px; font-weight: 800; }
+        .empty-leaders { padding: 18px; color: var(--muted); text-align: center; font-size: 13px; }
+        .player-answers { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
+        .answer-button { min-height: 76px; display: flex; align-items: center; gap: 12px; padding: 15px; border: 1px solid var(--line); border-radius: 14px; background: #222747; color: var(--text); text-align: left; transition: transform .15s, border .15s; }
+        .answer-button:hover:not(:disabled) { transform: translateY(-2px); border-color: #a483ff; }
+        .answer-button:disabled { cursor: default; opacity: .72; }
+        .answer-button.correct { border-color: var(--mint); background: #55e1bd19; }
+        .answer-button.wrong { border-color: var(--pink); background: #f070a919; }
+        .answer-button .option-symbol { width: 31px; height: 31px; flex-basis: 31px; border-radius: 9px; }
+        .answer-feedback { min-height: 22px; margin: 14px 0 0; color: var(--muted); font-size: 13px; font-weight: 700; }
+        .player-card { max-width: 620px; margin: auto; }
+        .player-wait { padding: 28px 15px; border-radius: 14px; background: #15182e; color: var(--muted); text-align: center; font-size: 14px; }
+        .player-wait strong { display: block; margin-bottom: 6px; color: var(--text); font: 700 21px Outfit, sans-serif; }
+        .role-badge { display: inline-flex; padding: 6px 10px; border-radius: 8px; background: #9673ff20; color: #c7b9ff; font-size: 11px; font-weight: 800; }
+        .toast { position: fixed; right: 20px; bottom: 20px; z-index: 20; max-width: min(390px, calc(100vw - 40px)); padding: 13px 16px; border: 1px solid #ffffff20; border-radius: 12px; background: #262947; color: var(--text); font-size: 13px; box-shadow: 0 10px 35px #0005; }
+        footer { padding-top: 30px; color: #727793; font-size: 11px; text-align: center; }
+        @media (max-width: 760px) {
+            .shell { padding: 0 18px 45px; }
+            main { padding-top: 30px; }
+            .hero-doodle { display: none; }
+            .layout, .lobby-grid { grid-template-columns: 1fr; }
+            .qr-panel { display: none; }
+            .host-options { grid-template-columns: 1fr; }
+            .card { padding: 20px; }
+        }
+        @media (max-width: 500px) {
+            header { height: 70px; }
+            .header-note { font-size: 11px; }
+            .option-list, .player-answers { grid-template-columns: 1fr; }
+            .tabs { width: 100%; }
+            .tab { flex: 1; }
+            .game-code { letter-spacing: 5px; }
+        }
+    </style>
+</head>
+<body>
+<div class="shell">
+    <header>
+        <a class="brand" href="#" aria-label="Quizora beranda"><span class="brand-mark">Q</span> quizora</a>
+        <span class="header-note">Belajar jadi seru ✨</span>
+    </header>
+    <main>
+        <section class="hero">
+            <div>
+                <div class="eyebrow">Kuis live, seru bareng-bareng</div>
+                <h1>Main, belajar,<br>jadi juara.</h1>
+                <p>Bikin kuis. Ajak teman. Lihat siapa yang paling cepat!</p>
+            </div>
+            <div class="hero-doodle" aria-hidden="true">✦</div>
+        </section>
+
+        <nav class="tabs" aria-label="Pilih mode">
+            <button type="button" class="tab active" id="host-tab">✦ &nbsp;Buat kuis</button>
+            <button type="button" class="tab" id="player-tab">↗ &nbsp;Gabung game</button>
+        </nav>
+
+        <section id="create-view">
+            <div id="create-error" class="error" role="alert"></div>
+            <div class="layout">
+                <div class="card">
+                    <h2 class="section-title">Racik kuis kamu</h2>
+                    <p class="section-desc">Isi 10 soal untuk lomba poin, lalu siapkan 1 soal jebakan tanpa poin.</p>
+                    <form id="quiz-form">
+                        <div class="field">
+                            <label for="quiz-title">Nama kuis</label>
+                            <input id="quiz-title" maxlength="100" placeholder="Contoh: Tebak-tebakan sains ⚡" required>
+                        </div>
+                        <div id="question-list"></div>
+                        <button class="btn btn-wide" type="submit">Buat game & tampilkan kode <span>→</span></button>
+                    </form>
+                </div>
+                <aside>
+                    <div class="side-card">
+                        <h3 class="side-title">Cara main</h3>
+                        <div class="side-step"><span class="step-dot">1</span><p>Buat kuis dan mulai sesi game.</p></div>
+                        <div class="side-step"><span class="step-dot">2</span><p>Bagikan kode atau QR ke teman-teman.</p></div>
+                        <div class="side-step"><span class="step-dot">3</span><p>Mulai pertanyaan, lihat skor dan podium!</p></div>
+                    </div>
+                    <div class="side-card">
+                        <h3 class="side-title">🎯 Makin cepat, makin seru</h3>
+                        <p>10 soal pertama memberi sampai 1.000 poin untuk jawaban benar; poin berkurang sesuai waktu menjawab. Soal ke-11 adalah jebakan dan tidak mengubah ranking.</p>
+                    </div>
+                </aside>
+            </div>
+        </section>
+
+        <section id="player-view" class="hidden">
+            <div id="join-error" class="error" role="alert"></div>
+            <div class="card player-card">
+                <h2 class="section-title">Siap ikut main?</h2>
+                <p class="section-desc">Pindai QR dari layar host atau masukkan kode game yang dibagikan.</p>
+                <form id="join-form">
+                    <div class="field">
+                        <label for="join-code">Kode game</label>
+                        <input id="join-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Contoh: 482 193" required>
+                    </div>
+                    <div class="field">
+                        <label for="player-name">Nama panggilan</label>
+                        <input id="player-name" maxlength="24" placeholder="Mau dipanggil apa?" required>
+                    </div>
+                    <button class="btn btn-wide" type="submit">Gabung game <span>→</span></button>
+                </form>
+            </div>
+        </section>
+
+        <section id="host-room" class="hidden">
+            <div class="card">
+                <div class="live-top">
+                    <div><span class="role-badge">ADMIN / HOST</span><div class="room-title" id="host-room-title" style="margin:10px 0 0"></div></div>
+                    <div class="live-counter" id="host-player-count">♟ 0 pemain</div>
+                </div>
+                <div id="host-lobby">
+                    <div class="lobby-grid">
+                        <div>
+                            <div class="code-label">Kode untuk gabung</div>
+                            <div class="game-code" id="host-game-code"></div>
+                            <p class="section-desc">Teman-teman bisa memindai QR untuk langsung bergabung, atau membuka situs dan memasukkan kode game ini.</p>
+                            <div id="host-lobby-players" class="player-strip"></div>
+                        </div>
+                        <div class="qr-panel">
+                            <div id="qr-code"></div>
+                            <p>Pindai untuk langsung bergabung</p>
+                        </div>
+                    </div>
+                    <div class="lobby-actions">
+                        <button class="btn btn-secondary" type="button" id="copy-invite">Salin tautan undangan</button>
+                        <button class="btn" type="button" id="start-game">Mulai kuis <span>→</span></button>
+                    </div>
+                    <p class="section-desc" style="margin:13px 0 0">Pemain yang bergabung: <strong id="host-lobby-count">0</strong></p>
+                </div>
+                <div id="host-playing" class="hidden">
+                    <div class="live-top">
+                        <div class="code-label" id="host-question-count"></div>
+                        <div class="live-counter" id="answer-counter">✓ 0 jawaban benar</div>
+                    </div>
+                    <h2 class="live-question" id="host-question"></h2>
+                    <div class="host-options" id="host-options"></div>
+                    <div class="host-bottom">
+                        <p id="host-answer-status"></p>
+                        <button class="btn" type="button" id="next-question">Pertanyaan berikutnya →</button>
+                    </div>
+                </div>
+                <div id="host-finished" class="hidden">
+                    <div class="eyebrow">Permainan selesai</div>
+                    <h2 class="section-title" style="margin-top:8px">Ini dia para juara! 🏆</h2>
+                    <p class="section-desc">Terima kasih sudah bermain. Sampai jumpa di kuis berikutnya!</p>
+                    <div id="host-podium" class="podium"></div>
+                    <div id="host-leaderboard" class="leader-list"></div>
+                </div>
+            </div>
+        </section>
+
+        <section id="player-room" class="hidden">
+            <div class="card player-card">
+                <div class="live-top">
+                    <div><span class="role-badge">PEMAIN</span><div class="room-title" id="player-room-title" style="margin:10px 0 0"></div></div>
+                    <div class="live-counter" id="player-score">0 poin</div>
+                </div>
+                <div id="player-waiting" class="player-wait"><strong>Kamu sudah bergabung! 🎉</strong>Siap-siap, game akan segera dimulai.</div>
+                <div id="player-playing" class="hidden">
+                    <div class="code-label" id="player-question-count"></div>
+                    <h2 class="live-question" id="player-question"></h2>
+                    <div class="player-answers" id="player-answers"></div>
+                    <p class="answer-feedback" id="answer-feedback"></p>
+                </div>
+                <div id="player-finished" class="hidden">
+                    <div class="eyebrow">Permainan selesai</div>
+                    <h2 class="section-title" style="margin-top:8px">Kerja bagus! 🎉</h2>
+                    <p class="section-desc" id="player-result"></p>
+                    <div id="player-podium" class="podium"></div>
+                    <div id="player-leaderboard" class="leader-list"></div>
+                </div>
+            </div>
+        </section>
+    </main>
+    <footer>Quizora · Bikin belajar jadi pengalaman yang menyenangkan</footer>
+</div>
+<div id="toast" class="toast hidden" role="status"></div>
+
+<script>
+window.addEventListener('DOMContentLoaded', () => {
+    'use strict';
+    const $ = (selector) => document.querySelector(selector);
+    const alphabet = ['A', 'B', 'C', 'D', 'E', 'F'];
+    const totalQuestions = 11;
+    const scoredQuestions = 10;
+    let activeRoom = null;
+    let pollTimer = null;
+    let qrInviteUrl = '';
+    let toastTimer = null;
+    let lastQuestionIndex = -1;
+
+    async function api(action, values = {}, method = 'POST') {
+        const options = method === 'GET'
+            ? {method: 'GET', cache: 'no-store'}
+            : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action, ...values})};
+        const response = await fetch('/api/game', options);
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Terjadi kesalahan. Silakan coba lagi.');
+        return result;
+    }
+
+    function showError(element, message) {
+        element.textContent = message;
+        element.classList.add('visible');
+    }
+
+    function clearError(element) {
+        element.textContent = '';
+        element.classList.remove('visible');
+    }
+
+    function toast(message) {
+        const node = $('#toast');
+        node.textContent = message;
+        node.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => node.classList.add('hidden'), 2800);
+    }
+
+    function setTab(mode) {
+        const host = mode === 'host';
+        $('#host-tab').classList.toggle('active', host);
+        $('#player-tab').classList.toggle('active', !host);
+        $('#create-view').classList.toggle('hidden', !host);
+        $('#player-view').classList.toggle('hidden', host);
+    }
+    $('#host-tab').addEventListener('click', () => setTab('host'));
+    $('#player-tab').addEventListener('click', () => setTab('player'));
+
+    function addQuestion(index) {
+        const list = $('#question-list');
+        const options = ['', '', '', ''];
+        const isTrick = index === scoredQuestions;
+        const radioName = 'correct-' + index;
+        const card = document.createElement('article');
+        card.className = 'question-card';
+        card.innerHTML = `
+            <div class="question-head">
+                <span class="question-number">PERTANYAAN <span class="number">${index + 1}</span></span>
+                <span class="question-kind${isTrick ? ' trick' : ''}">${isTrick ? 'JEBAKAN · 0 POIN' : 'BERPOIN'}</span>
+            </div>
+            <textarea class="question-text" maxlength="240" placeholder="Tulis pertanyaannya di sini..." required></textarea>
+            <div class="option-list"></div>
+            <p class="option-hint">${isTrick
+                ? 'Pilih jawaban yang akan dianggap benar untuk soal jebakan ini. Soal ini tidak menambah poin.'
+                : 'Pilih lingkaran untuk menandai jawaban yang benar.'}</p>`;
+        const optionList = card.querySelector('.option-list');
+        options.forEach((value, optionIndex) => {
+            const wrapper = document.createElement('div');
+            wrapper.className = 'option-wrap';
+            wrapper.innerHTML = `<input type="text" maxlength="120" placeholder="Pilihan ${alphabet[optionIndex]}" required><input class="correct-pick" type="radio" name="${radioName}" aria-label="Tandai sebagai jawaban benar">`;
+            wrapper.querySelector('input[type="text"]').value = value;
+            wrapper.querySelector('input[type="radio"]').checked = optionIndex === 0;
+            optionList.appendChild(wrapper);
+        });
+        list.appendChild(card);
+    }
+
+    for (let index = 0; index < totalQuestions; index += 1) addQuestion(index);
+
+    $('#quiz-form').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const errorNode = $('#create-error');
+        clearError(errorNode);
+        const questions = [...$('#question-list').children].map((card) => {
+            const optionInputs = [...card.querySelectorAll('.option-wrap input[type="text"]')];
+            const correctIndex = [...card.querySelectorAll('.correct-pick')].findIndex((radio) => radio.checked);
+            return {
+                text: card.querySelector('.question-text').value.trim(),
+                options: optionInputs.map((input) => input.value.trim()),
+                correctIndex
+            };
+        });
+        if (questions.length !== totalQuestions || questions.some((question) => !question.text || question.options.some((option) => !option) || question.correctIndex < 0)) {
+            showError(errorNode, 'Lengkapi semua pertanyaan dan pilihan, lalu tandai satu jawaban benar di setiap pertanyaan.');
+            return;
+        }
+        const button = event.submitter;
+        button.disabled = true;
+        try {
+            const session = await api('create', {title: $('#quiz-title').value.trim(), questions});
+            activeRoom = {code: session.code, hostToken: session.hostToken, role: 'host'};
+            localStorage.setItem('quizora-host', JSON.stringify(activeRoom));
+            $('#create-view').classList.add('hidden');
+            $('#player-view').classList.add('hidden');
+            $('#host-room').classList.remove('hidden');
+            setTab('host');
+            renderHostLobby(session.code, $('#quiz-title').value.trim());
+            await refreshRoom();
+            beginPolling();
+        } catch (error) {
+            showError(errorNode, error.message);
+        } finally {
+            button.disabled = false;
+        }
+    });
+
+    function renderHostLobby(code, title) {
+        $('#host-room-title').textContent = title;
+        $('#host-game-code').textContent = code;
+        qrInviteUrl = new URL(window.location.href);
+        qrInviteUrl.search = '';
+        qrInviteUrl.hash = '';
+        qrInviteUrl.searchParams.set('join', code);
+        const qr = $('#qr-code');
+        qr.replaceChildren();
+        if (typeof window.QRCode === 'function') {
+            new window.QRCode(qr, {
+                text: qrInviteUrl.toString(),
+                width: 145,
+                height: 145,
+                colorDark: '#17182a',
+                colorLight: '#ffffff',
+                correctLevel: window.QRCode.CorrectLevel.M
+            });
+        } else {
+            qr.textContent = 'QR belum tersedia. Bagikan kode game.';
+        }
+    }
+
+    $('#copy-invite').addEventListener('click', async () => {
+        try {
+            await navigator.clipboard.writeText(qrInviteUrl);
+            toast('Tautan undangan berhasil disalin!');
+        } catch {
+            toast('Salin kode game secara manual: ' + activeRoom.code);
+        }
+    });
+
+    $('#start-game').addEventListener('click', async () => {
+        try {
+            await api('start', {code: activeRoom.code, hostToken: activeRoom.hostToken});
+            await refreshRoom();
+        } catch (error) {
+            toast(error.message);
+        }
+    });
+
+    $('#next-question').addEventListener('click', async () => {
+        $('#next-question').disabled = true;
+        try {
+            await api('next', {code: activeRoom.code, hostToken: activeRoom.hostToken});
+            await refreshRoom();
+        } catch (error) {
+            toast(error.message);
+        } finally {
+            $('#next-question').disabled = false;
+        }
+    });
+
+    $('#join-code').value = new URLSearchParams(window.location.search).get('join') || '';
+    if ($('#join-code').value) setTab('player');
+
+    $('#join-form').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const errorNode = $('#join-error');
+        clearError(errorNode);
+        const code = $('#join-code').value.replace(/\D/g, '');
+        if (code.length !== 6) {
+            showError(errorNode, 'Masukkan kode game yang terdiri dari 6 angka.');
+            return;
+        }
+        const button = event.submitter;
+        button.disabled = true;
+        try {
+            const joined = await api('join', {code, name: $('#player-name').value.trim()});
+            activeRoom = {code, playerId: joined.playerId, role: 'player'};
+            localStorage.setItem('quizora-player', JSON.stringify(activeRoom));
+            $('#player-view').classList.add('hidden');
+            $('#create-view').classList.add('hidden');
+            $('#player-room').classList.remove('hidden');
+            renderPlayer(joined.state);
+            beginPolling();
+        } catch (error) {
+            showError(errorNode, error.message);
+        } finally {
+            button.disabled = false;
+        }
+    });
+
+    function renderLeaders(container, podiumContainer, leaders) {
+        const podiumOrder = [leaders[1], leaders[0], leaders[2]];
+        const medals = ['🥈', '🥇', '🥉'];
+        podiumContainer.replaceChildren();
+        podiumOrder.forEach((player, index) => {
+            const slot = document.createElement('div');
+            slot.className = 'podium-slot' + (index === 1 ? ' first' : '');
+            const medal = document.createElement('div');
+            medal.className = 'podium-place';
+            medal.textContent = medals[index];
+            const name = document.createElement('div');
+            name.className = 'podium-name';
+            name.textContent = player ? player.name : '—';
+            const score = document.createElement('div');
+            score.className = 'podium-score';
+            score.textContent = player ? player.score.toLocaleString('id-ID') + ' poin' : 'Belum ada';
+            slot.append(medal, name, score);
+            podiumContainer.appendChild(slot);
+        });
+        container.replaceChildren();
+        if (leaders.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'empty-leaders';
+            empty.textContent = 'Belum ada pemain yang bergabung.';
+            container.appendChild(empty);
+            return;
+        }
+        leaders.forEach((player, index) => {
+            const row = document.createElement('div');
+            row.className = 'leader-row';
+            const rank = document.createElement('span');
+            rank.className = 'leader-rank';
+            rank.textContent = '#' + (index + 1);
+            const name = document.createElement('span');
+            name.className = 'leader-name';
+            name.textContent = player.name + ' · ' + player.correctCount + '/10 benar';
+            const score = document.createElement('span');
+            score.className = 'leader-score';
+            score.textContent = player.score.toLocaleString('id-ID') + ' pt';
+            row.append(rank, name, score);
+            container.appendChild(row);
+        });
+    }
+
+    function renderHost(state) {
+        $('#host-room-title').textContent = state.title;
+        $('#host-player-count').textContent = '♟ ' + state.playerCount + ' pemain';
+        $('#host-lobby-count').textContent = String(state.playerCount);
+        const lobby = $('#host-lobby-players');
+        lobby.replaceChildren();
+        state.players.slice(0, 12).forEach((player) => {
+            const chip = document.createElement('span');
+            chip.className = 'role-badge';
+            chip.textContent = player.name;
+            lobby.appendChild(chip);
+        });
+        $('#host-lobby').classList.toggle('hidden', state.status !== 'lobby');
+        $('#host-playing').classList.toggle('hidden', state.status !== 'playing');
+        $('#host-finished').classList.toggle('hidden', state.status !== 'finished');
+        if (state.status === 'playing' && state.currentQuestion) {
+            lastQuestionIndex = state.currentIndex;
+            $('#host-question-count').textContent = 'PERTANYAAN ' + (state.currentIndex + 1) + ' DARI ' + state.totalQuestions
+                + (state.currentQuestion.scored ? '' : ' · SOAL JEBAKAN / TANPA POIN');
+            $('#host-question').textContent = state.currentQuestion.text;
+            $('#answer-counter').textContent = '✓ ' + state.correctAnswers + ' benar · ' + state.answersReceived + '/' + state.playerCount + ' menjawab';
+            $('#host-answer-status').textContent = state.answersReceived < state.playerCount
+                ? 'Menunggu jawaban pemain...'
+                : 'Semua pemain sudah menjawab! 🎉';
+            const options = $('#host-options');
+            options.replaceChildren();
+            state.currentQuestion.options.forEach((value, index) => {
+                const item = document.createElement('div');
+                item.className = 'host-option' + (index === state.currentQuestion.correctIndex ? ' correct' : '');
+                const symbol = document.createElement('span');
+                symbol.className = 'option-symbol';
+                symbol.textContent = alphabet[index];
+                const text = document.createElement('span');
+                text.className = 'host-option-text';
+                text.textContent = value;
+                item.append(symbol, text);
+                if (index === state.currentQuestion.correctIndex) {
+                    const mark = document.createElement('span');
+                    mark.className = 'correct-mark';
+                    mark.textContent = '✓ BENAR';
+                    item.appendChild(mark);
+                }
+                options.appendChild(item);
+            });
+            $('#next-question').textContent = state.currentIndex + 1 === state.totalQuestions ? 'Lihat hasil →' : 'Pertanyaan berikutnya →';
+        } else if (state.status === 'finished') {
+            renderLeaders($('#host-leaderboard'), $('#host-podium'), state.leaderboard);
+        }
+    }
+
+    function renderPlayer(state) {
+        $('#player-room-title').textContent = state.title;
+        $('#player-score').textContent = state.playerScore.toLocaleString('id-ID') + ' poin';
+        $('#player-waiting').classList.toggle('hidden', state.status !== 'lobby');
+        $('#player-playing').classList.toggle('hidden', state.status !== 'playing');
+        $('#player-finished').classList.toggle('hidden', state.status !== 'finished');
+        if (state.status === 'playing' && state.currentQuestion) {
+            $('#player-question-count').textContent = 'PERTANYAAN ' + (state.currentIndex + 1) + ' DARI ' + state.totalQuestions
+                + (state.currentQuestion.scored ? '' : ' · SOAL JEBAKAN / TANPA POIN');
+            $('#player-question').textContent = state.currentQuestion.text;
+            const answers = $('#player-answers');
+            const questionChanged = lastQuestionIndex !== state.currentIndex;
+            if (questionChanged) {
+                lastQuestionIndex = state.currentIndex;
+                $('#answer-feedback').textContent = '';
+                answers.replaceChildren();
+                state.currentQuestion.options.forEach((value, index) => {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.className = 'answer-button';
+                    const symbol = document.createElement('span');
+                    symbol.className = 'option-symbol';
+                    symbol.textContent = alphabet[index];
+                    const text = document.createElement('span');
+                    text.textContent = value;
+                    button.append(symbol, text);
+                    button.addEventListener('click', async () => {
+                        if (!activeRoom || button.disabled) return;
+                        [...answers.children].forEach((item) => item.disabled = true);
+                        try {
+                            const result = await api('answer', {
+                                code: activeRoom.code,
+                                playerId: activeRoom.playerId,
+                                questionIndex: state.currentIndex,
+                                choice: index
+                            });
+                            [...answers.children].forEach((item, itemIndex) => {
+                                if (itemIndex === result.correctIndex) item.classList.add('correct');
+                                else if (itemIndex === index) item.classList.add('wrong');
+                            });
+                            $('#answer-feedback').textContent = answerFeedback(state.currentQuestion.scored, result.isCorrect, result.points);
+                            $('#player-score').textContent = result.playerScore.toLocaleString('id-ID') + ' poin';
+                            await refreshRoom();
+                        } catch (error) {
+                            [...answers.children].forEach((item) => item.disabled = false);
+                            toast(error.message);
+                        }
+                    });
+                    answers.appendChild(button);
+                });
+            }
+            if (state.currentQuestion.answered) {
+                [...answers.children].forEach((button, index) => {
+                    button.disabled = true;
+                    if (index === state.currentQuestion.correctIndex) button.classList.add('correct');
+                    else if (index === state.currentQuestion.selectedIndex) button.classList.add('wrong');
+                });
+                $('#answer-feedback').textContent = answerFeedback(
+                    state.currentQuestion.scored,
+                    state.currentQuestion.isCorrect,
+                    state.currentQuestion.points
+                );
+            }
+        } else if (state.status === 'finished') {
+            $('#player-result').textContent = 'Kamu menjawab benar ' + state.playerScoredCorrectCount + ' dari 10 soal berpoin dan mendapat ' + state.playerScore.toLocaleString('id-ID') + ' poin. Soal jebakan tidak dihitung dalam ranking.';
+            renderLeaders($('#player-leaderboard'), $('#player-podium'), state.leaderboard);
+        }
+    }
+
+    function answerFeedback(scored, isCorrect, points) {
+        if (!scored) {
+            return isCorrect
+                ? 'Benar! Tapi ini soal jebakan, jadi tidak ada poin 😈'
+                : 'Soal jebakan ini memang tidak memberi poin 😈';
+        }
+        return isCorrect
+            ? 'Benar! +' + points.toLocaleString('id-ID') + ' poin 🎉'
+            : 'Belum tepat — jawaban benar ditandai hijau.';
+    }
+
+    async function refreshRoom() {
+        if (!activeRoom) return;
+        const values = {code: activeRoom.code};
+        if (activeRoom.role === 'host') values.hostToken = activeRoom.hostToken;
+        else values.playerId = activeRoom.playerId;
+        const state = await api('state', values);
+        if (activeRoom.role === 'host') renderHost(state);
+        else renderPlayer(state);
+    }
+
+    async function poll() {
+        try {
+            await refreshRoom();
+        } catch (error) {
+            toast(error.message);
+            clearInterval(pollTimer);
+            pollTimer = null;
+        }
+    }
+
+    function beginPolling() {
+        clearInterval(pollTimer);
+        pollTimer = setInterval(poll, 1200);
+    }
+
+    try {
+        const hostSession = JSON.parse(localStorage.getItem('quizora-host') || 'null');
+        if (hostSession && /^\d{6}$/.test(hostSession.code) && typeof hostSession.hostToken === 'string') {
+            activeRoom = {...hostSession, role: 'host'};
+            $('#create-view').classList.add('hidden');
+            $('#player-view').classList.add('hidden');
+            $('#host-room').classList.remove('hidden');
+            renderHostLobby(activeRoom.code, 'Memuat kuis...');
+            refreshRoom().then(beginPolling).catch(() => {
+                localStorage.removeItem('quizora-host');
+                activeRoom = null;
+                $('#host-room').classList.add('hidden');
+                $('#create-view').classList.remove('hidden');
+            });
+        } else {
+            const playerSession = JSON.parse(localStorage.getItem('quizora-player') || 'null');
+            if (playerSession && /^\d{6}$/.test(playerSession.code) && typeof playerSession.playerId === 'string') {
+                activeRoom = {...playerSession, role: 'player'};
+                $('#create-view').classList.add('hidden');
+                $('#player-view').classList.add('hidden');
+                $('#player-room').classList.remove('hidden');
+                refreshRoom().then(beginPolling).catch(() => {
+                    localStorage.removeItem('quizora-player');
+                    activeRoom = null;
+                    $('#player-room').classList.add('hidden');
+                    $('#player-view').classList.remove('hidden');
+                });
+            }
+        }
+    } catch (error) {
+        console.error('Sesi Quizora tidak dapat dipulihkan:', error);
+    }
+});
+</script>
+</body>
+</html>
