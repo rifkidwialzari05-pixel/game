@@ -22,3 +22,5 @@ Vercel menyajikan `index.html` dan menjalankan `api/game.js` sebagai serverless 
 - Setiap soal berjalan selama 10 detik. Jawaban dikunci saat waktu habis dan game otomatis berpindah ke soal berikutnya, menampilkan hasil akhir, atau berhenti jika semua soal telah selesai.
 - Pemain memakai avatar otomatis berdasarkan nama, dan pilihan jawaban yang dipilih langsung tersorot di perangkatnya.
 - Host dapat mengunggah satu gambar untuk soal jebakan. Tombol `Reset pemain` mengosongkan peserta dan status game tetapi mempertahankan judul serta pertanyaan.
+- Saat soal aktif, layar host menampilkan jumlah pemain yang memilih setiap opsi. Tombol jawaban pada pemain diberi penanda “DIPILIH”, lalu berubah hijau untuk benar atau merah untuk salah.
+- Tombol musik `♫` mengaktifkan atau mematikan backsound sintetis. Volume dapat diatur tanpa menyimpan atau mengunggah berkas musik.

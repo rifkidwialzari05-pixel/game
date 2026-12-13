@@ -131,11 +131,17 @@ function roomForClient(room, isHost, playerId) {
             : null;
         state.answersReceived = 0;
         state.correctAnswers = 0;
+        state.answerCounts = state.currentQuestion
+            ? state.currentQuestion.options.map(() => 0)
+            : [];
         for (const player of players) {
             const answer = player.answers[room.currentIndex];
             if (room.status === "playing" && answer) {
                 state.answersReceived += 1;
                 if (answer.isCorrect) state.correctAnswers += 1;
+                if (Number.isInteger(answer.choice) && state.answerCounts[answer.choice] !== undefined) {
+                    state.answerCounts[answer.choice] += 1;
+                }
             }
         }
         const questionExpired =

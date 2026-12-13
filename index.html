@@ -101,6 +101,16 @@
         .avatar.small { width: 25px; height: 25px; flex-basis: 25px; font-size: 14px; }
         .player-chip { display: inline-flex; align-items: center; gap: 7px; padding: 5px 9px 5px 5px; border: 1px solid var(--line); border-radius: 999px; background: #ffffff09; color: #dedfec; font-size: 12px; font-weight: 700; }
         .answer-button.selected { border-color: #9673ff; background: #9673ff20; box-shadow: 0 0 0 2px #9673ff35; }
+        .answer-button.selected::after { content: "DIPILIH"; margin-left: auto; padding: 4px 6px; border-radius: 6px; background: #9673ff; color: white; font-size: 9px; font-weight: 900; letter-spacing: .5px; }
+        .answer-button.correct::after { content: "BENAR"; margin-left: auto; padding: 4px 6px; border-radius: 6px; background: var(--mint); color: #122a29; font-size: 9px; font-weight: 900; }
+        .answer-button.wrong::after { content: "SALAH"; margin-left: auto; padding: 4px 6px; border-radius: 6px; background: var(--pink); color: #36131f; font-size: 9px; font-weight: 900; }
+        .host-option-count { min-width: 48px; padding: 6px 8px; border-radius: 8px; background: #ffffff0d; color: #cfd1e7; font-size: 11px; font-weight: 900; text-align: center; }
+        .host-option-bar { height: 5px; margin-top: 7px; border-radius: 999px; background: #ffffff10; overflow: hidden; }
+        .host-option-bar span { height: 100%; display: block; border-radius: inherit; background: #9673ff; }
+        .music-controls { display: flex; align-items: center; gap: 7px; }
+        .music-button { width: 38px; height: 38px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: #ffffff0a; color: var(--text); }
+        .music-button.playing { border-color: #55e1bd55; background: #55e1bd18; color: var(--mint); }
+        .music-volume { width: 72px; accent-color: var(--purple); }
         .question-image-field { margin-top: 12px; padding: 10px; border: 1px dashed #ffffff22; border-radius: 11px; background: #11142b66; }
         .question-image-preview { max-width: 100%; max-height: 180px; display: none; margin-top: 9px; border-radius: 9px; object-fit: cover; }
         .question-image-preview.visible { display: block; }
@@ -172,7 +182,10 @@
 <div class="shell">
     <header>
         <a class="brand" href="#" aria-label="Quizora beranda"><span class="brand-mark">Q</span> QUIZ ASYIK</a>
-        <span class="header-note">Belajar jadi seru ✨</span>
+        <div class="music-controls">
+            <button class="music-button" type="button" id="music-toggle" title="Nyalakan musik" aria-label="Nyalakan musik">♫</button>
+            <input class="music-volume" id="music-volume" type="range" min="0" max="100" value="35" aria-label="Volume musik">
+        </div>
     </header>
     <main>
         <section class="hero">
@@ -339,6 +352,11 @@ window.addEventListener('DOMContentLoaded', () => {
     let lastQuestionIndex = -1;
     let countdownTimer = null;
     let currentQuestionEndsAt = 0;
+    const qrJoinCode = new URLSearchParams(window.location.search).get('join');
+    let musicContext = null;
+    let musicGain = null;
+    let musicTimer = null;
+    let musicStep = 0;
     const avatarStyles = [
         ['🦊', '#ffb36b'], ['🐼', '#d8dde8'], ['🐸', '#78ddb1'], ['🦁', '#ffd166'],
         ['🐙', '#f49ac2'], ['🐯', '#f6a56f'], ['🐼', '#e9edf5'], ['🦄', '#c6afff'],
@@ -388,6 +406,62 @@ window.addEventListener('DOMContentLoaded', () => {
         clearTimeout(toastTimer);
         toastTimer = setTimeout(() => node.classList.add('hidden'), 2800);
     }
+
+    function playMusicNote(frequency, duration = 0.12) {
+        if (!musicContext || !musicGain) return;
+        const oscillator = musicContext.createOscillator();
+        const envelope = musicContext.createGain();
+        oscillator.type = 'triangle';
+        oscillator.frequency.value = frequency;
+        envelope.gain.setValueAtTime(0.0001, musicContext.currentTime);
+        envelope.gain.exponentialRampToValueAtTime(0.16, musicContext.currentTime + 0.02);
+        envelope.gain.exponentialRampToValueAtTime(0.0001, musicContext.currentTime + duration);
+        oscillator.connect(envelope);
+        envelope.connect(musicGain);
+        oscillator.start();
+        oscillator.stop(musicContext.currentTime + duration);
+    }
+
+    async function startMusic() {
+        if (!musicContext) {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContext) {
+                toast('Browser ini tidak mendukung musik otomatis.');
+                return;
+            }
+            musicContext = new AudioContext();
+            musicGain = musicContext.createGain();
+            musicGain.connect(musicContext.destination);
+            musicGain.gain.value = Number($('#music-volume').value) / 100;
+        }
+        if (musicContext.state === 'suspended') await musicContext.resume();
+        if (musicTimer) return;
+        const melody = [261.63, 329.63, 392, 329.63, 293.66, 349.23, 440, 349.23];
+        musicTimer = setInterval(() => {
+            playMusicNote(melody[musicStep % melody.length], 0.18);
+            musicStep += 1;
+        }, 280);
+        $('#music-toggle').classList.add('playing');
+        $('#music-toggle').textContent = '♫';
+        $('#music-toggle').setAttribute('aria-label', 'Matikan musik');
+        $('#music-toggle').title = 'Matikan musik';
+    }
+
+    function stopMusic() {
+        clearInterval(musicTimer);
+        musicTimer = null;
+        $('#music-toggle').classList.remove('playing');
+        $('#music-toggle').setAttribute('aria-label', 'Nyalakan musik');
+        $('#music-toggle').title = 'Nyalakan musik';
+    }
+
+    $('#music-toggle').addEventListener('click', () => {
+        if (musicTimer) stopMusic();
+        else startMusic();
+    });
+    $('#music-volume').addEventListener('input', (event) => {
+        if (musicGain) musicGain.gain.value = Number(event.target.value) / 100;
+    });
 
     function updateCountdown() {
         if (!currentQuestionEndsAt) return;
@@ -635,6 +709,7 @@ window.addEventListener('DOMContentLoaded', () => {
     });
 
     $('#start-game').addEventListener('click', async () => {
+        startMusic();
         try {
             await api('start', {code: activeRoom.code, hostToken: activeRoom.hostToken});
             await refreshRoom();
@@ -648,6 +723,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
     $('#join-form').addEventListener('submit', async (event) => {
         event.preventDefault();
+        startMusic();
         const errorNode = $('#join-error');
         clearError(errorNode);
         const code = $('#join-code').value.replace(/\D/g, '');
@@ -759,7 +835,18 @@ window.addEventListener('DOMContentLoaded', () => {
                 const text = document.createElement('span');
                 text.className = 'host-option-text';
                 text.textContent = value;
-                item.append(symbol, text);
+                const count = state.answerCounts[index] || 0;
+                const countNode = document.createElement('span');
+                countNode.className = 'host-option-count';
+                countNode.textContent = count + ' pilih';
+                const bar = document.createElement('div');
+                bar.className = 'host-option-bar';
+                const barFill = document.createElement('span');
+                const maxCount = Math.max(1, state.playerCount);
+                barFill.style.width = Math.round((count / maxCount) * 100) + '%';
+                bar.appendChild(barFill);
+                text.appendChild(bar);
+                item.append(symbol, text, countNode);
                 if (index === state.currentQuestion.correctIndex) {
                     const mark = document.createElement('span');
                     mark.className = 'correct-mark';
@@ -794,8 +881,10 @@ window.addEventListener('DOMContentLoaded', () => {
             renderQuestionImage('player-question-image', state.currentQuestion.image);
             const answers = $('#player-answers');
             const questionChanged = lastQuestionIndex !== state.currentIndex;
-            if (questionChanged) {
+            const optionsMissing = answers.children.length === 0;
+            if (questionChanged || optionsMissing) {
                 lastQuestionIndex = state.currentIndex;
+                answers.dataset.questionIndex = String(state.currentIndex);
                 $('#answer-feedback').textContent = '';
                 answers.replaceChildren();
                 state.currentQuestion.options.forEach((value, index) => {
@@ -893,7 +982,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
     try {
         const hostSession = JSON.parse(localStorage.getItem('quizora-host') || 'null');
-        if (hostSession && /^\d{6}$/.test(hostSession.code) && typeof hostSession.hostToken === 'string') {
+        if (!qrJoinCode && hostSession && /^\d{6}$/.test(hostSession.code) && typeof hostSession.hostToken === 'string') {
             activeRoom = {...hostSession, role: 'host'};
             $('#create-view').classList.add('hidden');
             $('#player-view').classList.add('hidden');
