@@ -5,6 +5,7 @@ const MAX_PLAYERS = 200;
 const SCORE_PER_CORRECT_ANSWER = 1000;
 const SPEED_PENALTY_PER_SECOND = 30;
 const MINIMUM_SCORE = 100;
+const QUESTION_DURATION_MS = 10 * 1000;
 
 class HttpError extends Error {
     constructor(status, message) {
@@ -106,6 +107,8 @@ function roomForClient(room, isHost, playerId) {
         playerCount: players.length,
         leaderboard: leaderboard(room),
         isHost,
+        questionDurationSeconds: QUESTION_DURATION_MS / 1000,
+        questionEndsAt: room.status === "playing" ? room.currentStartedAt + QUESTION_DURATION_MS : 0,
     };
 
     if (isHost) {
@@ -126,7 +129,15 @@ function roomForClient(room, isHost, playerId) {
                 if (answer.isCorrect) state.correctAnswers += 1;
             }
         }
-        if (state.currentQuestion && (players.length === 0 || state.answersReceived < players.length)) {
+        const questionExpired =
+            room.status === "playing"
+            && room.currentStartedAt
+            && Date.now() - room.currentStartedAt >= QUESTION_DURATION_MS;
+        if (
+            state.currentQuestion
+            && (players.length === 0 || state.answersReceived < players.length)
+            && !questionExpired
+        ) {
             state.currentQuestion = {...state.currentQuestion};
             delete state.currentQuestion.correctIndex;
         }
@@ -260,25 +271,34 @@ async function createRoom(body) {
     throw new HttpError(503, "Kode game belum berhasil dibuat. Silakan coba lagi.");
 }
 
+function advanceExpiredQuestion(room) {
+    if (
+        room.status === "playing"
+        && room.currentStartedAt
+        && Date.now() - room.currentStartedAt >= QUESTION_DURATION_MS
+    ) {
+        room.currentIndex += 1;
+        if (room.currentIndex >= room.questions.length) {
+            room.status = "finished";
+        } else {
+            room.currentStartedAt = Date.now();
+        }
+    }
+}
+
 async function getRoomState(body) {
     const code = requireCode(body.code);
-    const stored = await redis(["GET", `quizora:room:${code}`]);
-    if (!stored) throw new HttpError(404, "Game tidak ditemukan atau sudah kedaluwarsa.");
-
-    let room;
-    try {
-        room = JSON.parse(stored);
-    } catch {
-        throw new HttpError(500, "Data game tidak dapat dibaca.");
-    }
-    const hostToken = cleanText(body.hostToken, 64);
-    const playerId = cleanText(body.playerId, 24);
-    const isHost = hostToken !== "" && secureEqual(hostToken, room.hostToken);
-    if (isHost) return roomForClient(room, true, null);
-    if (!playerId || !room.players[playerId]) {
-        throw new HttpError(404, "Game tidak ditemukan atau sesi pemain tidak valid.");
-    }
-    return roomForClient(room, false, playerId);
+    return withRoomLock(code, (room) => {
+        advanceExpiredQuestion(room);
+        const hostToken = cleanText(body.hostToken, 64);
+        const playerId = cleanText(body.playerId, 24);
+        const isHost = hostToken !== "" && secureEqual(hostToken, room.hostToken);
+        if (isHost) return roomForClient(room, true, null);
+        if (!playerId || !room.players[playerId]) {
+            throw new HttpError(404, "Game tidak ditemukan atau sesi pemain tidak valid.");
+        }
+        return roomForClient(room, false, playerId);
+    });
 }
 
 async function updateRoom(body, action) {
@@ -342,6 +362,7 @@ async function updateRoom(body, action) {
         return withRoomLock(code, (room) => {
             const player = room.players[playerId];
             if (!player) throw new HttpError(404, "Sesi pemain tidak ditemukan.");
+            advanceExpiredQuestion(room);
             const index = room.currentIndex;
             if (
                 room.status !== "playing"

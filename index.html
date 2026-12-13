@@ -99,6 +99,8 @@
         .lobby-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 22px; }
         .live-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 19px; }
         .live-counter { padding: 8px 12px; border-radius: 10px; background: #55e1bd16; color: var(--mint); font-size: 12px; font-weight: 800; white-space: nowrap; }
+        .countdown { min-width: 62px; padding: 9px 12px; border: 1px solid #9673ff55; border-radius: 12px; background: #9673ff18; color: #ddd4ff; font: 800 22px/1 Outfit, sans-serif; text-align: center; }
+        .countdown.danger { border-color: #f070a955; background: #f070a918; color: #ffadc9; }
         .live-question { margin: 15px 0 22px; font: 700 clamp(21px, 4vw, 31px)/1.25 Outfit, sans-serif; }
         .host-options { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
         .host-option { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 13px; border: 1px solid var(--line); border-radius: 12px; background: #14172e; font-size: 14px; }
@@ -260,13 +262,16 @@
                 <div id="host-playing" class="hidden">
                     <div class="live-top">
                         <div class="code-label" id="host-question-count"></div>
-                        <div class="live-counter" id="answer-counter">✓ 0 jawaban benar</div>
+                        <div style="display:flex;gap:8px;align-items:center">
+                            <div class="live-counter" id="answer-counter">✓ 0 jawaban benar</div>
+                            <div class="countdown" id="host-countdown">10</div>
+                        </div>
                     </div>
                     <h2 class="live-question" id="host-question"></h2>
                     <div class="host-options" id="host-options"></div>
                     <div class="host-bottom">
                         <p id="host-answer-status"></p>
-                        <button class="btn" type="button" id="next-question">Pertanyaan berikutnya →</button>
+                        <p>Soal berikutnya otomatis setelah waktu habis.</p>
                     </div>
                 </div>
                 <div id="host-finished" class="hidden">
@@ -287,7 +292,10 @@
                 </div>
                 <div id="player-waiting" class="player-wait"><strong>Kamu sudah bergabung! 🎉</strong>Siap-siap, game akan segera dimulai.</div>
                 <div id="player-playing" class="hidden">
-                    <div class="code-label" id="player-question-count"></div>
+                    <div class="live-top">
+                        <div class="code-label" id="player-question-count"></div>
+                        <div class="countdown" id="player-countdown">10</div>
+                    </div>
                     <h2 class="live-question" id="player-question"></h2>
                     <div class="player-answers" id="player-answers"></div>
                     <p class="answer-feedback" id="answer-feedback"></p>
@@ -318,6 +326,8 @@ window.addEventListener('DOMContentLoaded', () => {
     let qrInviteUrl = '';
     let toastTimer = null;
     let lastQuestionIndex = -1;
+    let countdownTimer = null;
+    let currentQuestionEndsAt = 0;
 
     async function api(action, values = {}, method = 'POST') {
         const options = method === 'GET'
@@ -345,6 +355,20 @@ window.addEventListener('DOMContentLoaded', () => {
         node.classList.remove('hidden');
         clearTimeout(toastTimer);
         toastTimer = setTimeout(() => node.classList.add('hidden'), 2800);
+    }
+
+    function updateCountdown() {
+        if (!currentQuestionEndsAt) return;
+        const remaining = Math.max(0, Math.ceil((currentQuestionEndsAt - Date.now()) / 1000));
+        ['host-countdown', 'player-countdown'].forEach((id) => {
+            const node = $('#' + id);
+            if (!node) return;
+            node.textContent = String(remaining);
+            node.classList.toggle('danger', remaining <= 3);
+            if (remaining === 0) {
+                document.querySelectorAll('.answer-button').forEach((button) => button.disabled = true);
+            }
+        });
     }
 
     function setTab(mode) {
@@ -503,18 +527,6 @@ window.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    $('#next-question').addEventListener('click', async () => {
-        $('#next-question').disabled = true;
-        try {
-            await api('next', {code: activeRoom.code, hostToken: activeRoom.hostToken});
-            await refreshRoom();
-        } catch (error) {
-            toast(error.message);
-        } finally {
-            $('#next-question').disabled = false;
-        }
-    });
-
     $('#join-code').value = new URLSearchParams(window.location.search).get('join') || '';
     if ($('#join-code').value) setTab('player');
 
@@ -590,6 +602,8 @@ window.addEventListener('DOMContentLoaded', () => {
     }
 
     function renderHost(state) {
+        currentQuestionEndsAt = state.questionEndsAt || 0;
+        updateCountdown();
         $('#host-room-title').textContent = state.title;
         $('#host-player-count').textContent = '♟ ' + state.playerCount + ' pemain';
         $('#host-lobby-count').textContent = String(state.playerCount);
@@ -633,13 +647,14 @@ window.addEventListener('DOMContentLoaded', () => {
                 }
                 options.appendChild(item);
             });
-            $('#next-question').textContent = state.currentIndex + 1 === state.totalQuestions ? 'Lihat hasil →' : 'Pertanyaan berikutnya →';
         } else if (state.status === 'finished') {
             renderLeaders($('#host-leaderboard'), $('#host-podium'), state.leaderboard, state.scoredQuestionCount);
         }
     }
 
     function renderPlayer(state) {
+        currentQuestionEndsAt = state.questionEndsAt || 0;
+        updateCountdown();
         $('#player-room-title').textContent = state.title;
         $('#player-score').textContent = state.playerScore.toLocaleString('id-ID') + ' poin';
         $('#player-waiting').classList.toggle('hidden', state.status !== 'lobby');
@@ -741,7 +756,9 @@ window.addEventListener('DOMContentLoaded', () => {
 
     function beginPolling() {
         clearInterval(pollTimer);
-        pollTimer = setInterval(poll, 1200);
+        clearInterval(countdownTimer);
+        pollTimer = setInterval(poll, 700);
+        countdownTimer = setInterval(updateCountdown, 250);
     }
 
     try {
