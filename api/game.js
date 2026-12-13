@@ -80,6 +80,13 @@ function averageCorrectResponseMs(player) {
         : Number.POSITIVE_INFINITY;
 }
 
+function avatarForName(name) {
+    const avatars = ["🦊", "🐼", "🐸", "🦁", "🐙", "🐯", "🐼", "🦄", "🐨", "🐵", "🐳", "🐝"];
+    let hash = 0;
+    for (const char of name) hash = ((hash * 31) + char.codePointAt(0)) >>> 0;
+    return avatars[hash % avatars.length];
+}
+
 function leaderboard(room) {
     return Object.values(room.players)
         .sort((a, b) =>
@@ -89,6 +96,7 @@ function leaderboard(room) {
             || a.joinedAt - b.joinedAt)
         .map((player, index) => ({
             name: player.name,
+            avatar: avatarForName(player.name),
             score: player.score,
             correctCount: player.scoredCorrectCount,
             rank: index + 1,
@@ -114,6 +122,7 @@ function roomForClient(room, isHost, playerId) {
     if (isHost) {
         state.players = players.map((player) => ({
             name: player.name,
+            avatar: avatarForName(player.name),
             score: player.score,
             correctCount: player.scoredCorrectCount,
         }));
@@ -144,6 +153,7 @@ function roomForClient(room, isHost, playerId) {
     } else {
         const player = room.players[playerId];
         state.playerName = player.name;
+        state.playerAvatar = avatarForName(player.name);
         state.playerScore = player.score;
         state.playerCorrectCount = player.correctCount;
         state.playerScoredCorrectCount = player.scoredCorrectCount;
@@ -153,6 +163,7 @@ function roomForClient(room, isHost, playerId) {
             state.currentQuestion = {
                 text: question.text,
                 options: question.options,
+                image: question.image || "",
                 scored: question.scored,
                 answered: Boolean(answer),
             };
@@ -216,6 +227,10 @@ function validateQuestions(input) {
             throw new HttpError(422, `Format soal ${index + 1} tidak valid.`);
         }
         const text = cleanText(question.text, 240);
+        const image = typeof question.image === "string"
+            && /^data:image\/(jpeg|png|webp);base64,/i.test(question.image)
+            ? question.image.slice(0, 900000)
+            : "";
         const options = Array.isArray(question.options)
             ? question.options.map((option) => cleanText(option, 120))
             : [];
@@ -236,6 +251,7 @@ function validateQuestions(input) {
             options,
             correctIndex,
             scored: index < input.length - 1,
+            image,
         };
     });
 }
@@ -316,6 +332,7 @@ async function updateRoom(body, action) {
             }
             room.players[id] = {
                 name,
+                avatar: avatarForName(name),
                 score: 0,
                 correctCount: 0,
                 scoredCorrectCount: 0,
@@ -324,6 +341,19 @@ async function updateRoom(body, action) {
                 joinedAt: Date.now(),
             };
             return {playerId: id, state: roomForClient(room, false, id)};
+        });
+    }
+
+    if (action === "reset") {
+        return withRoomLock(code, (room) => {
+            if (!hostToken || !secureEqual(hostToken, room.hostToken)) {
+                throw new HttpError(403, "Sesi host tidak valid.");
+            }
+            room.players = {};
+            room.status = "lobby";
+            room.currentIndex = -1;
+            room.currentStartedAt = 0;
+            return roomForClient(room, true, null);
         });
     }
 

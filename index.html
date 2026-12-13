@@ -97,10 +97,18 @@
         #qr-code { min-height: 145px; display: grid; place-items: center; }
         #qr-code img, #qr-code canvas { display: block; max-width: 145px; max-height: 145px; }
         .lobby-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 22px; }
+        .avatar { width: 36px; height: 36px; display: inline-grid; flex: 0 0 36px; place-items: center; border-radius: 50%; color: #17182a; font-size: 20px; box-shadow: inset 0 0 0 2px #ffffff55; }
+        .avatar.small { width: 25px; height: 25px; flex-basis: 25px; font-size: 14px; }
+        .player-chip { display: inline-flex; align-items: center; gap: 7px; padding: 5px 9px 5px 5px; border: 1px solid var(--line); border-radius: 999px; background: #ffffff09; color: #dedfec; font-size: 12px; font-weight: 700; }
+        .answer-button.selected { border-color: #9673ff; background: #9673ff20; box-shadow: 0 0 0 2px #9673ff35; }
+        .question-image-field { margin-top: 12px; padding: 10px; border: 1px dashed #ffffff22; border-radius: 11px; background: #11142b66; }
+        .question-image-preview { max-width: 100%; max-height: 180px; display: none; margin-top: 9px; border-radius: 9px; object-fit: cover; }
+        .question-image-preview.visible { display: block; }
         .live-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 19px; }
         .live-counter { padding: 8px 12px; border-radius: 10px; background: #55e1bd16; color: var(--mint); font-size: 12px; font-weight: 800; white-space: nowrap; }
         .countdown { min-width: 62px; padding: 9px 12px; border: 1px solid #9673ff55; border-radius: 12px; background: #9673ff18; color: #ddd4ff; font: 800 22px/1 Outfit, sans-serif; text-align: center; }
         .countdown.danger { border-color: #f070a955; background: #f070a918; color: #ffadc9; }
+        .question-image { width: 100%; max-height: 300px; display: block; margin: -8px 0 18px; border-radius: 14px; object-fit: contain; background: #0f1230; }
         .live-question { margin: 15px 0 22px; font: 700 clamp(21px, 4vw, 31px)/1.25 Outfit, sans-serif; }
         .host-options { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
         .host-option { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 13px; border: 1px solid var(--line); border-radius: 12px; background: #14172e; font-size: 14px; }
@@ -163,7 +171,7 @@
 <body>
 <div class="shell">
     <header>
-        <a class="brand" href="#" aria-label="Quizora beranda"><span class="brand-mark">Q</span> quizora</a>
+        <a class="brand" href="#" aria-label="Quizora beranda"><span class="brand-mark">Q</span> QUIZ ASYIK</a>
         <span class="header-note">Belajar jadi seru ✨</span>
     </header>
     <main>
@@ -255,6 +263,7 @@
                     </div>
                     <div class="lobby-actions">
                         <button class="btn btn-secondary" type="button" id="copy-invite">Salin tautan undangan</button>
+                        <button class="btn btn-secondary" type="button" id="reset-players">Reset pemain</button>
                         <button class="btn" type="button" id="start-game">Mulai kuis <span>→</span></button>
                     </div>
                     <p class="section-desc" style="margin:13px 0 0">Pemain yang bergabung: <strong id="host-lobby-count">0</strong></p>
@@ -268,6 +277,7 @@
                         </div>
                     </div>
                     <h2 class="live-question" id="host-question"></h2>
+                    <img class="question-image hidden" id="host-question-image" alt="Gambar soal">
                     <div class="host-options" id="host-options"></div>
                     <div class="host-bottom">
                         <p id="host-answer-status"></p>
@@ -297,6 +307,7 @@
                         <div class="countdown" id="player-countdown">10</div>
                     </div>
                     <h2 class="live-question" id="player-question"></h2>
+                    <img class="question-image hidden" id="player-question-image" alt="Gambar soal">
                     <div class="player-answers" id="player-answers"></div>
                     <p class="answer-feedback" id="answer-feedback"></p>
                 </div>
@@ -328,6 +339,27 @@ window.addEventListener('DOMContentLoaded', () => {
     let lastQuestionIndex = -1;
     let countdownTimer = null;
     let currentQuestionEndsAt = 0;
+    const avatarStyles = [
+        ['🦊', '#ffb36b'], ['🐼', '#d8dde8'], ['🐸', '#78ddb1'], ['🦁', '#ffd166'],
+        ['🐙', '#f49ac2'], ['🐯', '#f6a56f'], ['🐼', '#e9edf5'], ['🦄', '#c6afff'],
+        ['🐨', '#bfc6cf'], ['🐵', '#e9bd84'], ['🐳', '#78cbe8'], ['🐝', '#ffe27a']
+    ];
+
+    function avatarForName(name) {
+        let hash = 0;
+        for (const char of name) hash = ((hash * 31) + char.codePointAt(0)) >>> 0;
+        return avatarStyles[hash % avatarStyles.length];
+    }
+
+    function avatarElement(name, small = false) {
+        const [emoji, color] = avatarForName(name);
+        const node = document.createElement('span');
+        node.className = 'avatar' + (small ? ' small' : '');
+        node.style.background = color;
+        node.textContent = emoji;
+        node.setAttribute('aria-label', 'Avatar ' + name);
+        return node;
+    }
 
     async function api(action, values = {}, method = 'POST') {
         const options = method === 'GET'
@@ -368,6 +400,18 @@ window.addEventListener('DOMContentLoaded', () => {
             if (remaining === 0) {
                 document.querySelectorAll('.answer-button').forEach((button) => button.disabled = true);
             }
+
+            function renderQuestionImage(id, image) {
+                const node = $('#' + id);
+                if (!node) return;
+                if (image) {
+                    node.src = image;
+                    node.classList.remove('hidden');
+                } else {
+                    node.removeAttribute('src');
+                    node.classList.add('hidden');
+                }
+            }
         });
     }
 
@@ -395,6 +439,7 @@ window.addEventListener('DOMContentLoaded', () => {
         const card = document.createElement('article');
         card.className = 'question-card';
         card.dataset.trick = String(isTrick);
+        card.dataset.image = '';
         card.innerHTML = `
             <div class="question-head">
                 <span class="question-number">PERTANYAAN <span class="number">${index + 1}</span></span>
@@ -407,6 +452,37 @@ window.addEventListener('DOMContentLoaded', () => {
             <p class="option-hint">${isTrick
                 ? 'Pilih jawaban yang akan dianggap benar untuk soal jebakan ini. Soal ini tidak menambah poin.'
                 : 'Pilih lingkaran untuk menandai jawaban yang benar.'}</p>`;
+        if (isTrick) {
+            const imageField = document.createElement('div');
+            imageField.className = 'question-image-field';
+            imageField.innerHTML = `
+                <label for="trick-image-${Date.now()}">Gambar soal jebakan (opsional)</label>
+                <input type="file" accept="image/png,image/jpeg,image/webp">
+                <img class="question-image-preview" alt="Pratinjau gambar soal jebakan">`;
+            const fileInput = imageField.querySelector('input');
+            const preview = imageField.querySelector('img');
+            fileInput.addEventListener('change', async () => {
+                const file = fileInput.files && fileInput.files[0];
+                if (!file) {
+                    card.dataset.image = '';
+                    preview.classList.remove('visible');
+                    return;
+                }
+                if (file.size > 8 * 1024 * 1024) {
+                    toast('Ukuran gambar maksimal 8 MB.');
+                    fileInput.value = '';
+                    return;
+                }
+                try {
+                    card.dataset.image = await resizeQuestionImage(file);
+                    preview.src = card.dataset.image;
+                    preview.classList.add('visible');
+                } catch {
+                    toast('Gambar tidak dapat dibaca. Pilih file JPG, PNG, atau WebP.');
+                }
+            });
+            card.appendChild(imageField);
+        }
         const optionList = card.querySelector('.option-list');
         options.forEach((value, optionIndex) => {
             const wrapper = document.createElement('div');
@@ -449,6 +525,34 @@ window.addEventListener('DOMContentLoaded', () => {
         renumberQuestions();
     });
 
+    function resizeQuestionImage(file) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onerror = reject;
+            reader.onload = () => {
+                const image = new Image();
+                image.onerror = reject;
+                image.onload = () => {
+                    const maxWidth = 960;
+                    const maxHeight = 640;
+                    const scale = Math.min(1, maxWidth / image.width, maxHeight / image.height);
+                    const canvas = document.createElement('canvas');
+                    canvas.width = Math.max(1, Math.round(image.width * scale));
+                    canvas.height = Math.max(1, Math.round(image.height * scale));
+                    const context = canvas.getContext('2d');
+                    if (!context) {
+                        reject(new Error('Canvas tidak tersedia'));
+                        return;
+                    }
+                    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+                    resolve(canvas.toDataURL('image/jpeg', 0.78));
+                };
+                image.src = reader.result;
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
     $('#quiz-form').addEventListener('submit', async (event) => {
         event.preventDefault();
         const errorNode = $('#create-error');
@@ -459,7 +563,8 @@ window.addEventListener('DOMContentLoaded', () => {
             return {
                 text: card.querySelector('.question-text').value.trim(),
                 options: optionInputs.map((input) => input.value.trim()),
-                correctIndex
+                correctIndex,
+                image: card.dataset.image || ''
             };
         });
         if (questions.length < 2 || questions.length > maxScoredQuestions + 1 || questions.some((question) => !question.text || question.options.some((option) => !option) || question.correctIndex < 0)) {
@@ -515,6 +620,17 @@ window.addEventListener('DOMContentLoaded', () => {
             toast('Tautan undangan berhasil disalin!');
         } catch {
             toast('Salin kode game secara manual: ' + activeRoom.code);
+        }
+    });
+
+    $('#reset-players').addEventListener('click', async () => {
+        if (!activeRoom || !confirm('Reset semua pemain? Pertanyaan dan nama kuis tetap tersimpan.')) return;
+        try {
+            await api('reset', {code: activeRoom.code, hostToken: activeRoom.hostToken});
+            await refreshRoom();
+            toast('Pemain berhasil di-reset. Pertanyaan tetap tersimpan.');
+        } catch (error) {
+            toast(error.message);
         }
     });
 
@@ -587,6 +703,7 @@ window.addEventListener('DOMContentLoaded', () => {
         leaders.forEach((player, index) => {
             const row = document.createElement('div');
             row.className = 'leader-row';
+            row.appendChild(avatarElement(player.name));
             const rank = document.createElement('span');
             rank.className = 'leader-rank';
             rank.textContent = '#' + (index + 1);
@@ -611,8 +728,11 @@ window.addEventListener('DOMContentLoaded', () => {
         lobby.replaceChildren();
         state.players.slice(0, 12).forEach((player) => {
             const chip = document.createElement('span');
-            chip.className = 'role-badge';
-            chip.textContent = player.name;
+            chip.className = 'player-chip';
+            chip.appendChild(avatarElement(player.name, true));
+            const playerName = document.createElement('span');
+            playerName.textContent = player.name;
+            chip.appendChild(playerName);
             lobby.appendChild(chip);
         });
         $('#host-lobby').classList.toggle('hidden', state.status !== 'lobby');
@@ -623,6 +743,7 @@ window.addEventListener('DOMContentLoaded', () => {
             $('#host-question-count').textContent = 'PERTANYAAN ' + (state.currentIndex + 1) + ' DARI ' + state.totalQuestions
                 + (state.currentQuestion.scored ? '' : ' · SOAL JEBAKAN / TANPA POIN');
             $('#host-question').textContent = state.currentQuestion.text;
+            renderQuestionImage('host-question-image', state.currentQuestion.image);
             $('#answer-counter').textContent = '✓ ' + state.correctAnswers + ' benar · ' + state.answersReceived + '/' + state.playerCount + ' menjawab';
             $('#host-answer-status').textContent = state.answersReceived < state.playerCount
                 ? 'Menunggu jawaban pemain...'
@@ -657,6 +778,12 @@ window.addEventListener('DOMContentLoaded', () => {
         updateCountdown();
         $('#player-room-title').textContent = state.title;
         $('#player-score').textContent = state.playerScore.toLocaleString('id-ID') + ' poin';
+        const liveTop = $('#player-room .live-top');
+        if (liveTop && !liveTop.querySelector('.player-self-avatar')) {
+            const avatar = avatarElement(state.playerName);
+            avatar.classList.add('player-self-avatar');
+            liveTop.insertBefore(avatar, liveTop.firstChild);
+        }
         $('#player-waiting').classList.toggle('hidden', state.status !== 'lobby');
         $('#player-playing').classList.toggle('hidden', state.status !== 'playing');
         $('#player-finished').classList.toggle('hidden', state.status !== 'finished');
@@ -664,6 +791,7 @@ window.addEventListener('DOMContentLoaded', () => {
             $('#player-question-count').textContent = 'PERTANYAAN ' + (state.currentIndex + 1) + ' DARI ' + state.totalQuestions
                 + (state.currentQuestion.scored ? '' : ' · SOAL JEBAKAN / TANPA POIN');
             $('#player-question').textContent = state.currentQuestion.text;
+            renderQuestionImage('player-question-image', state.currentQuestion.image);
             const answers = $('#player-answers');
             const questionChanged = lastQuestionIndex !== state.currentIndex;
             if (questionChanged) {
@@ -683,6 +811,7 @@ window.addEventListener('DOMContentLoaded', () => {
                     button.addEventListener('click', async () => {
                         if (!activeRoom || button.disabled) return;
                         [...answers.children].forEach((item) => item.disabled = true);
+                        button.classList.add('selected');
                         try {
                             const result = await api('answer', {
                                 code: activeRoom.code,
@@ -708,6 +837,7 @@ window.addEventListener('DOMContentLoaded', () => {
             if (state.currentQuestion.answered) {
                 [...answers.children].forEach((button, index) => {
                     button.disabled = true;
+                    if (index === state.currentQuestion.selectedIndex) button.classList.add('selected');
                     if (index === state.currentQuestion.correctIndex) button.classList.add('correct');
                     else if (index === state.currentQuestion.selectedIndex) button.classList.add('wrong');
                 });
