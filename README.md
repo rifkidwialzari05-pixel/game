@@ -15,6 +15,7 @@ Vercel menyajikan `index.html` dan menjalankan `api/game.js` sebagai serverless 
 
 ## Aturan kuis
 
-- Setiap kuis berisi 11 soal: 10 soal pertama dinilai, soal ke-11 adalah soal jebakan tanpa poin.
-- Jawaban benar pada 10 soal pertama mendapat maksimal 1.000 poin. Skor berkurang 30 poin per detik, hingga minimum 100 poin. Jawaban salah mendapat 0 poin.
-- Ranking akhir hanya menghitung 10 soal pertama. Soal jebakan tidak mengubah skor atau ranking.
+- Setiap kuis dimulai dengan 10 soal berpoin dan 1 soal jebakan tanpa poin. Tambahkan atau hapus soal berpoin sesuai kebutuhan; soal jebakan tetap berada di bagian akhir.
+- Kuis memiliki 1–30 soal berpoin dan 1 soal jebakan.
+- Jawaban benar pada soal berpoin mendapat maksimal 1.000 poin. Skor berkurang 30 poin per detik, hingga minimum 100 poin. Jawaban salah mendapat 0 poin.
+- Ranking akhir hanya menghitung soal berpoin. Soal jebakan tidak mengubah skor atau ranking.

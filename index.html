@@ -63,12 +63,15 @@
         .question-number { color: #c3b4ff; font-size: 13px; font-weight: 800; }
         .question-kind { color: var(--mint); font-size: 10px; font-weight: 800; letter-spacing: .8px; }
         .question-kind.trick { color: var(--yellow); }
+        .question-remove { border: 0; background: transparent; color: #a8abc1; font-size: 18px; }
+        .question-remove:hover { color: var(--pink); }
         .question-text { min-height: 72px; resize: vertical; }
         .option-list { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 12px; }
         .option-wrap { position: relative; }
         .option-wrap input[type="text"] { padding-right: 43px; }
         .correct-pick { position: absolute; top: 50%; right: 12px; width: 19px; height: 19px; margin: 0; transform: translateY(-50%); accent-color: var(--mint); cursor: pointer; }
         .option-hint { margin: 9px 0 0; color: var(--muted); font-size: 11px; }
+        .add-row { display: flex; gap: 9px; margin-bottom: 19px; }
         .btn { display: inline-flex; min-height: 43px; align-items: center; justify-content: center; gap: 8px; padding: 0 17px; border: 1px solid transparent; border-radius: 11px; background: linear-gradient(135deg, #a483ff, #7958ed); color: white; font-size: 13px; font-weight: 800; box-shadow: 0 5px 16px #7758ed30; transition: transform .16s, filter .16s; }
         .btn:hover { filter: brightness(1.09); transform: translateY(-1px); }
         .btn:disabled { cursor: not-allowed; opacity: .48; transform: none; }
@@ -181,13 +184,17 @@
             <div class="layout">
                 <div class="card">
                     <h2 class="section-title">Racik kuis kamu</h2>
-                    <p class="section-desc">Isi 10 soal untuk lomba poin, lalu siapkan 1 soal jebakan tanpa poin.</p>
+                    <p class="section-desc">Mulai dengan 10 soal berpoin dan 1 soal jebakan tanpa poin. Soal berpoin bisa ditambah atau dihapus.</p>
                     <form id="quiz-form">
                         <div class="field">
                             <label for="quiz-title">Nama kuis</label>
                             <input id="quiz-title" maxlength="100" placeholder="Contoh: Tebak-tebakan sains ⚡" required>
                         </div>
                         <div id="question-list"></div>
+                        <p id="question-summary" class="option-hint"></p>
+                        <div class="add-row">
+                            <button type="button" class="btn btn-secondary" id="add-question">＋ Tambah soal berpoin</button>
+                        </div>
                         <button class="btn btn-wide" type="submit">Buat game & tampilkan kode <span>→</span></button>
                     </form>
                 </div>
@@ -200,7 +207,7 @@
                     </div>
                     <div class="side-card">
                         <h3 class="side-title">🎯 Makin cepat, makin seru</h3>
-                        <p>10 soal pertama memberi sampai 1.000 poin untuk jawaban benar; poin berkurang sesuai waktu menjawab. Soal ke-11 adalah jebakan dan tidak mengubah ranking.</p>
+                        <p>Semua soal berpoin memberi sampai 1.000 poin untuk jawaban benar; makin cepat menjawab, makin tinggi skornya. Soal jebakan terakhir tidak mengubah ranking.</p>
                     </div>
                 </aside>
             </div>
@@ -304,8 +311,8 @@ window.addEventListener('DOMContentLoaded', () => {
     'use strict';
     const $ = (selector) => document.querySelector(selector);
     const alphabet = ['A', 'B', 'C', 'D', 'E', 'F'];
-    const totalQuestions = 11;
-    const scoredQuestions = 10;
+    const initialScoredQuestions = 10;
+    const maxScoredQuestions = 30;
     let activeRoom = null;
     let pollTimer = null;
     let qrInviteUrl = '';
@@ -350,17 +357,26 @@ window.addEventListener('DOMContentLoaded', () => {
     $('#host-tab').addEventListener('click', () => setTab('host'));
     $('#player-tab').addEventListener('click', () => setTab('player'));
 
-    function addQuestion(index) {
+    function addQuestion(isTrick = false, beforeTrick = false) {
         const list = $('#question-list');
+        if (list.children.length >= maxScoredQuestions + 1) {
+            toast('Maksimal 30 soal berpoin dan 1 soal jebakan.');
+            return;
+        }
+        const index = beforeTrick ? list.children.length - 1 : list.children.length;
         const options = ['', '', '', ''];
-        const isTrick = index === scoredQuestions;
-        const radioName = 'correct-' + index;
+        const radioName = 'correct-' + (window.crypto && typeof window.crypto.randomUUID === 'function'
+            ? window.crypto.randomUUID()
+            : Date.now() + '-' + index + '-' + Math.random().toString(16).slice(2));
         const card = document.createElement('article');
         card.className = 'question-card';
+        card.dataset.trick = String(isTrick);
         card.innerHTML = `
             <div class="question-head">
                 <span class="question-number">PERTANYAAN <span class="number">${index + 1}</span></span>
-                <span class="question-kind${isTrick ? ' trick' : ''}">${isTrick ? 'JEBAKAN · 0 POIN' : 'BERPOIN'}</span>
+                ${isTrick
+                    ? '<span class="question-kind trick">JEBAKAN · 0 POIN</span>'
+                    : '<span class="question-kind">BERPOIN</span><button class="question-remove" type="button" aria-label="Hapus pertanyaan">×</button>'}
             </div>
             <textarea class="question-text" maxlength="240" placeholder="Tulis pertanyaannya di sini..." required></textarea>
             <div class="option-list"></div>
@@ -376,10 +392,38 @@ window.addEventListener('DOMContentLoaded', () => {
             wrapper.querySelector('input[type="radio"]').checked = optionIndex === 0;
             optionList.appendChild(wrapper);
         });
-        list.appendChild(card);
+        if (!isTrick) {
+            card.querySelector('.question-remove').addEventListener('click', () => {
+                if (list.querySelectorAll('[data-trick="false"]').length <= 1) {
+                    toast('Kuis perlu memiliki setidaknya satu soal berpoin.');
+                    return;
+                }
+                card.remove();
+                renumberQuestions();
+            });
+        }
+        if (beforeTrick) list.insertBefore(card, list.children[index]);
+        else list.appendChild(card);
+        return card;
     }
 
-    for (let index = 0; index < totalQuestions; index += 1) addQuestion(index);
+    function renumberQuestions() {
+        const cards = [...$('#question-list').children];
+        cards.forEach((card, index) => {
+            card.querySelector('.number').textContent = String(index + 1);
+        });
+        const scoredCount = cards.filter((card) => card.dataset.trick !== 'true').length;
+        $('#question-summary').textContent = scoredCount + ' soal berpoin + 1 soal jebakan tanpa poin.';
+    }
+
+    for (let index = 0; index < initialScoredQuestions; index += 1) addQuestion();
+    addQuestion(true);
+    renumberQuestions();
+
+    $('#add-question').addEventListener('click', () => {
+        addQuestion(false, true);
+        renumberQuestions();
+    });
 
     $('#quiz-form').addEventListener('submit', async (event) => {
         event.preventDefault();
@@ -394,8 +438,8 @@ window.addEventListener('DOMContentLoaded', () => {
                 correctIndex
             };
         });
-        if (questions.length !== totalQuestions || questions.some((question) => !question.text || question.options.some((option) => !option) || question.correctIndex < 0)) {
-            showError(errorNode, 'Lengkapi semua pertanyaan dan pilihan, lalu tandai satu jawaban benar di setiap pertanyaan.');
+        if (questions.length < 2 || questions.length > maxScoredQuestions + 1 || questions.some((question) => !question.text || question.options.some((option) => !option) || question.correctIndex < 0)) {
+            showError(errorNode, 'Kuis harus memiliki minimal satu soal berpoin dan satu soal jebakan. Lengkapi semua pertanyaan dan pilih kunci jawabannya.');
             return;
         }
         const button = event.submitter;
@@ -501,7 +545,7 @@ window.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    function renderLeaders(container, podiumContainer, leaders) {
+    function renderLeaders(container, podiumContainer, leaders, scoredQuestionCount) {
         const podiumOrder = [leaders[1], leaders[0], leaders[2]];
         const medals = ['🥈', '🥇', '🥉'];
         podiumContainer.replaceChildren();
@@ -536,7 +580,7 @@ window.addEventListener('DOMContentLoaded', () => {
             rank.textContent = '#' + (index + 1);
             const name = document.createElement('span');
             name.className = 'leader-name';
-            name.textContent = player.name + ' · ' + player.correctCount + '/10 benar';
+            name.textContent = player.name + ' · ' + player.correctCount + '/' + scoredQuestionCount + ' benar';
             const score = document.createElement('span');
             score.className = 'leader-score';
             score.textContent = player.score.toLocaleString('id-ID') + ' pt';
@@ -591,7 +635,7 @@ window.addEventListener('DOMContentLoaded', () => {
             });
             $('#next-question').textContent = state.currentIndex + 1 === state.totalQuestions ? 'Lihat hasil →' : 'Pertanyaan berikutnya →';
         } else if (state.status === 'finished') {
-            renderLeaders($('#host-leaderboard'), $('#host-podium'), state.leaderboard);
+            renderLeaders($('#host-leaderboard'), $('#host-podium'), state.leaderboard, state.scoredQuestionCount);
         }
     }
 
@@ -659,8 +703,8 @@ window.addEventListener('DOMContentLoaded', () => {
                 );
             }
         } else if (state.status === 'finished') {
-            $('#player-result').textContent = 'Kamu menjawab benar ' + state.playerScoredCorrectCount + ' dari 10 soal berpoin dan mendapat ' + state.playerScore.toLocaleString('id-ID') + ' poin. Soal jebakan tidak dihitung dalam ranking.';
-            renderLeaders($('#player-leaderboard'), $('#player-podium'), state.leaderboard);
+            $('#player-result').textContent = 'Kamu menjawab benar ' + state.playerScoredCorrectCount + ' dari ' + state.scoredQuestionCount + ' soal berpoin dan mendapat ' + state.playerScore.toLocaleString('id-ID') + ' poin. Soal jebakan tidak dihitung dalam ranking.';
+            renderLeaders($('#player-leaderboard'), $('#player-podium'), state.leaderboard, state.scoredQuestionCount);
         }
     }
 

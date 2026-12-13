@@ -102,6 +102,7 @@ function roomForClient(room, isHost, playerId) {
         status: room.status,
         currentIndex: room.currentIndex,
         totalQuestions: room.questions.length,
+        scoredQuestionCount: room.questions.filter((question) => question.scored).length,
         playerCount: players.length,
         leaderboard: leaderboard(room),
         isHost,
@@ -196,8 +197,8 @@ async function withRoomLock(code, update) {
 }
 
 function validateQuestions(input) {
-    if (!Array.isArray(input) || input.length !== 11) {
-        throw new HttpError(422, "Kuis harus berisi 11 soal: 10 soal berpoin dan 1 soal jebakan tanpa poin.");
+    if (!Array.isArray(input) || input.length < 2 || input.length > 31) {
+        throw new HttpError(422, "Kuis harus berisi 1–30 soal berpoin dan 1 soal jebakan tanpa poin.");
     }
     return input.map((question, index) => {
         if (!question || typeof question !== "object") {
@@ -223,7 +224,7 @@ function validateQuestions(input) {
             text,
             options,
             correctIndex,
-            scored: index < 10,
+            scored: index < input.length - 1,
         };
     });
 }
