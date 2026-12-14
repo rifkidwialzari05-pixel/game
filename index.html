@@ -216,6 +216,7 @@
                             <label for="quiz-title">Nama kuis</label>
                             <input id="quiz-title" maxlength="100" placeholder="Contoh: Tebak-tebakan sains ⚡" required>
                         </div>
+                        <p id="draft-status" class="option-hint" role="status">Draft kuis disimpan otomatis di browser ini.</p>
                         <div id="question-list"></div>
                         <p id="question-summary" class="option-hint"></p>
                         <div class="add-row">
@@ -349,8 +350,10 @@ window.addEventListener('DOMContentLoaded', () => {
     const alphabet = ['A', 'B', 'C', 'D', 'E', 'F'];
     const initialScoredQuestions = 1;
     const maxScoredQuestions = 30;
+    const quizDraftKey = 'quizora-draft';
     let activeRoom = null;
     let pollTimer = null;
+    let draftSaveTimer = null;
     let qrInviteUrl = '';
     let toastTimer = null;
     let lastQuestionIndex = -1;
@@ -544,6 +547,7 @@ window.addEventListener('DOMContentLoaded', () => {
                 if (!file) {
                     card.dataset.image = '';
                     preview.classList.remove('visible');
+                    scheduleDraftSave();
                     return;
                 }
                 if (file.size > 8 * 1024 * 1024) {
@@ -555,6 +559,7 @@ window.addEventListener('DOMContentLoaded', () => {
                     card.dataset.image = await resizeQuestionImage(file);
                     preview.src = card.dataset.image;
                     preview.classList.add('visible');
+                    scheduleDraftSave();
                 } catch (error) {
                     toast(error.message === 'IMAGE_TOO_LARGE'
                         ? 'Gambar terlalu besar setelah dikompres. Pilih gambar yang lebih kecil.'
@@ -580,6 +585,7 @@ window.addEventListener('DOMContentLoaded', () => {
                 }
                 card.remove();
                 renumberQuestions();
+                scheduleDraftSave();
             });
         }
         if (beforeTrick) list.insertBefore(card, list.children[index]);
@@ -596,14 +602,116 @@ window.addEventListener('DOMContentLoaded', () => {
         $('#question-summary').textContent = scoredCount + ' soal berpoin + 1 soal jebakan tanpa poin.';
     }
 
+    function collectQuestions() {
+        return [...$('#question-list').children].map((card) => {
+            const optionInputs = [...card.querySelectorAll('.option-wrap input[type="text"]')];
+            const correctIndex = [...card.querySelectorAll('.correct-pick')].findIndex((radio) => radio.checked);
+            return {
+                text: card.querySelector('.question-text').value,
+                options: optionInputs.map((input) => input.value),
+                correctIndex,
+                image: card.dataset.image || '',
+                isTrick: card.dataset.trick === 'true'
+            };
+        });
+    }
+
+    function saveQuizDraft() {
+        try {
+            localStorage.setItem(quizDraftKey, JSON.stringify({
+                title: $('#quiz-title').value,
+                questions: collectQuestions()
+            }));
+            $('#draft-status').textContent = 'Draft tersimpan otomatis di browser ini.';
+        } catch (error) {
+            console.error('Draft kuis tidak dapat disimpan:', error);
+            $('#draft-status').textContent = error && error.name === 'QuotaExceededError'
+                ? 'Penyimpanan browser penuh. Hapus gambar atau data situs agar draft bisa disimpan.'
+                : 'Draft tidak dapat disimpan di browser ini.';
+        }
+    }
+
+    function scheduleDraftSave() {
+        $('#draft-status').textContent = 'Menyimpan perubahan...';
+        clearTimeout(draftSaveTimer);
+        draftSaveTimer = setTimeout(saveQuizDraft, 300);
+    }
+
+    function restoreQuizDraft() {
+        let storedDraft;
+        try {
+            storedDraft = localStorage.getItem(quizDraftKey);
+        } catch (error) {
+            console.error('Draft kuis tidak dapat dibaca:', error);
+            $('#draft-status').textContent = 'Penyimpanan browser tidak tersedia; draft tidak dapat dipulihkan.';
+            return;
+        }
+        if (!storedDraft) return;
+
+        let draft;
+        try {
+            draft = JSON.parse(storedDraft);
+        } catch (error) {
+            console.error('Format draft kuis tidak valid:', error);
+            $('#draft-status').textContent = 'Draft tersimpan tidak dapat dibaca.';
+            return;
+        }
+        const validDraft = draft
+            && typeof draft.title === 'string'
+            && Array.isArray(draft.questions)
+            && draft.questions.length >= 2
+            && draft.questions.length <= maxScoredQuestions + 1
+            && draft.questions.every((question, index) =>
+                question
+                && typeof question.text === 'string'
+                && Array.isArray(question.options)
+                && question.options.length === 4
+                && question.options.every((option) => typeof option === 'string')
+                && Number.isInteger(question.correctIndex)
+                && question.correctIndex >= -1
+                && question.correctIndex < question.options.length
+                && typeof question.image === 'string'
+                && typeof question.isTrick === 'boolean'
+                && question.isTrick === (index === draft.questions.length - 1));
+        if (!validDraft) {
+            $('#draft-status').textContent = 'Draft sebelumnya tidak dapat dipulihkan.';
+            return;
+        }
+
+        $('#quiz-title').value = draft.title;
+        $('#question-list').replaceChildren();
+        draft.questions.forEach((question) => {
+            const card = addQuestion(question.isTrick);
+            card.querySelector('.question-text').value = question.text;
+            card.dataset.image = question.image;
+            [...card.querySelectorAll('.option-wrap input[type="text"]')]
+                .forEach((input, index) => { input.value = question.options[index]; });
+            [...card.querySelectorAll('.correct-pick')]
+                .forEach((radio, index) => { radio.checked = index === question.correctIndex; });
+            if (question.image) {
+                const preview = card.querySelector('.question-image-preview');
+                preview.src = question.image;
+                preview.classList.add('visible');
+            }
+        });
+        renumberQuestions();
+        $('#draft-status').textContent = 'Draft kuis sebelumnya berhasil dipulihkan.';
+    }
+
     for (let index = 0; index < initialScoredQuestions; index += 1) addQuestion();
     addQuestion(true);
     renumberQuestions();
 
+    $('#quiz-title').addEventListener('input', scheduleDraftSave);
+    $('#question-list').addEventListener('input', scheduleDraftSave);
+    $('#question-list').addEventListener('change', scheduleDraftSave);
     $('#add-question').addEventListener('click', () => {
         addQuestion(false, true);
         renumberQuestions();
+        scheduleDraftSave();
     });
+    restoreQuizDraft();
+    window.addEventListener('pagehide', saveQuizDraft);
 
     function resizeQuestionImage(file) {
         return new Promise((resolve, reject) => {
@@ -644,24 +752,21 @@ window.addEventListener('DOMContentLoaded', () => {
         event.preventDefault();
         const errorNode = $('#create-error');
         clearError(errorNode);
-        const questions = [...$('#question-list').children].map((card) => {
-            const optionInputs = [...card.querySelectorAll('.option-wrap input[type="text"]')];
-            const correctIndex = [...card.querySelectorAll('.correct-pick')].findIndex((radio) => radio.checked);
-            return {
-                text: card.querySelector('.question-text').value.trim(),
-                options: optionInputs.map((input) => input.value.trim()),
-                correctIndex,
-                image: card.dataset.image || ''
-            };
-        });
-        if (questions.length < 2 || questions.length > maxScoredQuestions + 1 || questions.some((question) => !question.text || question.options.some((option) => !option) || question.correctIndex < 0)) {
+        const questions = collectQuestions();
+        saveQuizDraft();
+        if (questions.length < 2 || questions.length > maxScoredQuestions + 1 || questions.some((question) => !question.text.trim() || question.options.some((option) => !option.trim()) || question.correctIndex < 0)) {
             showError(errorNode, 'Kuis harus memiliki minimal satu soal berpoin dan satu soal jebakan. Lengkapi semua pertanyaan dan pilih kunci jawabannya.');
             return;
         }
+        const submittedQuestions = questions.map((question) => ({
+            ...question,
+            text: question.text.trim(),
+            options: question.options.map((option) => option.trim())
+        }));
         const button = event.submitter;
         button.disabled = true;
         try {
-            const session = await api('create', {title: $('#quiz-title').value.trim(), questions});
+            const session = await api('create', {title: $('#quiz-title').value.trim(), questions: submittedQuestions});
             activeRoom = {code: session.code, hostToken: session.hostToken, role: 'host'};
             localStorage.setItem('quizora-host', JSON.stringify(activeRoom));
             $('#create-view').classList.add('hidden');
