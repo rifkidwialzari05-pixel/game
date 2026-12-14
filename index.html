@@ -79,6 +79,14 @@
         .btn-wide { width: 100%; min-height: 49px; font-size: 14px; }
         .side-card { padding: 21px; background: #191d38; border: 1px solid var(--line); border-radius: 16px; }
         .side-card + .side-card { margin-top: 13px; }
+        .saved-quizzes-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+        .saved-quizzes-heading .side-title { margin-bottom: 0; }
+        .saved-quiz-item { padding: 12px 0; border-top: 1px solid var(--line); }
+        .saved-quiz-item:first-child { margin-top: 12px; }
+        .saved-quiz-title { margin: 0 0 4px; color: var(--text); font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
+        .saved-quiz-meta { margin: 0 0 9px !important; color: var(--muted); font-size: 11px !important; }
+        .saved-quiz-actions { display: flex; gap: 8px; }
+        .saved-quiz-actions .btn { min-height: 34px; padding: 0 11px; font-size: 11px; }
         .side-title { margin-bottom: 12px; font: 700 15px Outfit, sans-serif; }
         .side-card p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.65; }
         .side-step { display: flex; gap: 11px; align-items: flex-start; margin: 12px 0; }
@@ -217,6 +225,9 @@
                             <input id="quiz-title" maxlength="100" placeholder="Contoh: Tebak-tebakan sains ⚡" required>
                         </div>
                         <p id="draft-status" class="option-hint" role="status">Draft kuis disimpan otomatis di browser ini.</p>
+                        <div class="add-row">
+                            <button class="btn btn-secondary" id="save-quiz" type="button">💾 Simpan kuis</button>
+                        </div>
                         <div id="question-list"></div>
                         <p id="question-summary" class="option-hint"></p>
                         <div class="add-row">
@@ -235,6 +246,14 @@
                     <div class="side-card">
                         <h3 class="side-title">🎯 Makin cepat, makin seru</h3>
                         <p>Semua soal berpoin memberi sampai 1.000 poin untuk jawaban benar; makin cepat menjawab, makin tinggi skornya. Soal jebakan terakhir tidak mengubah ranking.</p>
+                    </div>
+                    <div class="side-card">
+                        <div class="saved-quizzes-heading">
+                            <h3 class="side-title">Kuis tersimpan</h3>
+                            <button class="btn btn-secondary" id="new-quiz" type="button">＋ Baru</button>
+                        </div>
+                        <p id="saved-quiz-status" class="option-hint" role="status">Tersimpan di browser ini.</p>
+                        <div id="saved-quiz-list"></div>
                     </div>
                 </aside>
             </div>
@@ -351,9 +370,11 @@ window.addEventListener('DOMContentLoaded', () => {
     const initialScoredQuestions = 1;
     const maxScoredQuestions = 30;
     const quizDraftKey = 'quizora-draft';
+    const quizLibraryKey = 'quizora-saved-quizzes';
     let activeRoom = null;
     let pollTimer = null;
     let draftSaveTimer = null;
+    let editingQuizId = null;
     let qrInviteUrl = '';
     let toastTimer = null;
     let lastQuestionIndex = -1;
@@ -616,11 +637,179 @@ window.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    function isCompleteQuiz(title, questions) {
+        return Boolean(title.trim())
+            && questions.length >= 2
+            && questions.length <= maxScoredQuestions + 1
+            && questions.every((question, index) =>
+                question.text.trim()
+                && question.options.length === 4
+                && question.options.every((option) => option.trim())
+                && question.correctIndex >= 0
+                && question.correctIndex < question.options.length
+                && question.isTrick === (index === questions.length - 1));
+    }
+
+    function readSavedQuizzes() {
+        const stored = localStorage.getItem(quizLibraryKey);
+        if (!stored) return [];
+        const quizzes = JSON.parse(stored);
+        if (!Array.isArray(quizzes)) throw new Error('Daftar kuis tersimpan tidak valid.');
+        return quizzes;
+    }
+
+    function updateSaveButtonLabel() {
+        $('#save-quiz').textContent = editingQuizId ? '💾 Simpan perubahan' : '💾 Simpan kuis';
+    }
+
+    function fillQuizEditor(quiz) {
+        editingQuizId = quiz.id;
+        $('#quiz-title').value = quiz.title;
+        $('#question-list').replaceChildren();
+        quiz.questions.forEach((question) => {
+            const card = addQuestion(question.isTrick);
+            card.querySelector('.question-text').value = question.text;
+            card.dataset.image = question.image || '';
+            [...card.querySelectorAll('.option-wrap input[type="text"]')]
+                .forEach((input, index) => { input.value = question.options[index]; });
+            [...card.querySelectorAll('.correct-pick')]
+                .forEach((radio, index) => { radio.checked = index === question.correctIndex; });
+            if (question.image) {
+                const preview = card.querySelector('.question-image-preview');
+                preview.src = question.image;
+                preview.classList.add('visible');
+            }
+        });
+        renumberQuestions();
+        updateSaveButtonLabel();
+        $('#draft-status').textContent = 'Kuis dimuat. Simpan perubahan agar versi tersimpan ikut diperbarui.';
+        saveQuizDraft();
+    }
+
+    function renderSavedQuizzes() {
+        const list = $('#saved-quiz-list');
+        list.replaceChildren();
+        let quizzes;
+        try {
+            quizzes = readSavedQuizzes();
+        } catch (error) {
+            console.error('Daftar kuis tersimpan tidak dapat dibaca:', error);
+            $('#saved-quiz-status').textContent = 'Daftar kuis tidak dapat dibaca dari browser.';
+            return;
+        }
+        if (quizzes.length === 0) {
+            $('#saved-quiz-status').textContent = 'Belum ada kuis. Simpan kuis untuk mengeditnya nanti.';
+            return;
+        }
+
+        $('#saved-quiz-status').textContent = quizzes.length + ' kuis tersimpan di browser ini.';
+        quizzes.forEach((quiz) => {
+            const item = document.createElement('div');
+            item.className = 'saved-quiz-item';
+            const title = document.createElement('h4');
+            title.className = 'saved-quiz-title';
+            title.textContent = quiz.title;
+            const meta = document.createElement('p');
+            meta.className = 'saved-quiz-meta';
+            meta.textContent = Math.max(0, (quiz.questions || []).length - 1) + ' soal berpoin';
+            const actions = document.createElement('div');
+            actions.className = 'saved-quiz-actions';
+            const editButton = document.createElement('button');
+            editButton.className = 'btn btn-secondary';
+            editButton.type = 'button';
+            editButton.textContent = 'Edit';
+            editButton.addEventListener('click', () => fillQuizEditor(quiz));
+            const deleteButton = document.createElement('button');
+            deleteButton.className = 'btn btn-secondary';
+            deleteButton.type = 'button';
+            deleteButton.textContent = 'Hapus';
+            deleteButton.addEventListener('click', () => {
+                if (!confirm('Hapus kuis "' + quiz.title + '" dari daftar tersimpan?')) return;
+                try {
+                    const remaining = readSavedQuizzes().filter((savedQuiz) => savedQuiz.id !== quiz.id);
+                    localStorage.setItem(quizLibraryKey, JSON.stringify(remaining));
+                    if (editingQuizId === quiz.id) {
+                        editingQuizId = null;
+                        updateSaveButtonLabel();
+                        saveQuizDraft();
+                    }
+                    renderSavedQuizzes();
+                } catch (error) {
+                    console.error('Kuis tidak dapat dihapus:', error);
+                    $('#saved-quiz-status').textContent = 'Kuis tidak dapat dihapus dari browser.';
+                }
+            });
+            actions.append(editButton, deleteButton);
+            item.append(title, meta, actions);
+            list.appendChild(item);
+        });
+    }
+
+    function saveQuizToLibrary() {
+        const title = $('#quiz-title').value.trim();
+        const questions = collectQuestions();
+        if (!isCompleteQuiz(title, questions)) {
+            showError($('#create-error'), 'Lengkapi nama kuis, semua pilihan jawaban, dan kunci jawaban sebelum menyimpan.');
+            return;
+        }
+
+        try {
+            const quizzes = readSavedQuizzes();
+            const existingIndex = quizzes.findIndex((quiz) => quiz.id === editingQuizId);
+            const id = existingIndex >= 0
+                ? editingQuizId
+                : (window.crypto && typeof window.crypto.randomUUID === 'function'
+                    ? window.crypto.randomUUID()
+                    : Date.now() + '-' + Math.random().toString(16).slice(2));
+            const savedQuiz = {
+                id,
+                title,
+                questions,
+                updatedAt: Date.now()
+            };
+            const nextQuizzes = [...quizzes];
+            if (existingIndex >= 0) nextQuizzes[existingIndex] = savedQuiz;
+            else nextQuizzes.unshift(savedQuiz);
+            localStorage.setItem(quizLibraryKey, JSON.stringify(nextQuizzes));
+            editingQuizId = id;
+            updateSaveButtonLabel();
+            saveQuizDraft();
+            clearError($('#create-error'));
+            renderSavedQuizzes();
+            $('#saved-quiz-status').textContent = 'Kuis "' + title + '" berhasil disimpan.';
+        } catch (error) {
+            console.error('Kuis tidak dapat disimpan:', error);
+            $('#saved-quiz-status').textContent = error && error.name === 'QuotaExceededError'
+                ? 'Penyimpanan browser penuh. Hapus kuis atau gambar lama untuk menyimpan.'
+                : 'Kuis tidak dapat disimpan di browser ini.';
+        }
+    }
+
+    function startNewQuiz() {
+        const hasContent = Boolean($('#quiz-title').value.trim())
+            || collectQuestions().some((question) =>
+                question.text.trim()
+                || question.options.some((option) => option.trim())
+                || question.image);
+        if ((editingQuizId || hasContent) && !confirm('Mulai kuis baru? Perubahan yang belum disimpan akan diganti.')) return;
+        editingQuizId = null;
+        $('#quiz-title').value = '';
+        $('#question-list').replaceChildren();
+        addQuestion();
+        addQuestion(true);
+        renumberQuestions();
+        updateSaveButtonLabel();
+        $('#draft-status').textContent = 'Kuis baru siap dibuat.';
+        clearError($('#create-error'));
+        saveQuizDraft();
+    }
+
     function saveQuizDraft() {
         try {
             localStorage.setItem(quizDraftKey, JSON.stringify({
                 title: $('#quiz-title').value,
-                questions: collectQuestions()
+                questions: collectQuestions(),
+                savedQuizId: editingQuizId
             }));
             $('#draft-status').textContent = 'Draft tersimpan otomatis di browser ini.';
         } catch (error) {
@@ -679,22 +868,11 @@ window.addEventListener('DOMContentLoaded', () => {
         }
 
         $('#quiz-title').value = draft.title;
-        $('#question-list').replaceChildren();
-        draft.questions.forEach((question) => {
-            const card = addQuestion(question.isTrick);
-            card.querySelector('.question-text').value = question.text;
-            card.dataset.image = question.image;
-            [...card.querySelectorAll('.option-wrap input[type="text"]')]
-                .forEach((input, index) => { input.value = question.options[index]; });
-            [...card.querySelectorAll('.correct-pick')]
-                .forEach((radio, index) => { radio.checked = index === question.correctIndex; });
-            if (question.image) {
-                const preview = card.querySelector('.question-image-preview');
-                preview.src = question.image;
-                preview.classList.add('visible');
-            }
+        fillQuizEditor({
+            id: typeof draft.savedQuizId === 'string' ? draft.savedQuizId : null,
+            title: draft.title,
+            questions: draft.questions
         });
-        renumberQuestions();
         $('#draft-status').textContent = 'Draft kuis sebelumnya berhasil dipulihkan.';
     }
 
@@ -705,11 +883,14 @@ window.addEventListener('DOMContentLoaded', () => {
     $('#quiz-title').addEventListener('input', scheduleDraftSave);
     $('#question-list').addEventListener('input', scheduleDraftSave);
     $('#question-list').addEventListener('change', scheduleDraftSave);
+    $('#save-quiz').addEventListener('click', saveQuizToLibrary);
+    $('#new-quiz').addEventListener('click', startNewQuiz);
     $('#add-question').addEventListener('click', () => {
         addQuestion(false, true);
         renumberQuestions();
         scheduleDraftSave();
     });
+    renderSavedQuizzes();
     restoreQuizDraft();
     window.addEventListener('pagehide', saveQuizDraft);
 

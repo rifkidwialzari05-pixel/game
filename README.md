@@ -13,7 +13,7 @@ Quizora adalah aplikasi kuis multiplayer untuk Vercel. Host membuat game, membag
 
 Vercel menyajikan `index.html` dan menjalankan `api/game.js` sebagai serverless function. Data game bersama disimpan di Upstash Redis dan kedaluwarsa setelah 24 jam tanpa ada perubahan pada game. Jangan letakkan token Redis di kode frontend.
 
-Rancangan kuis yang sedang dibuat disimpan otomatis di penyimpanan browser dan dipulihkan saat halaman dibuka kembali di browser/perangkat yang sama. Sesi game aktif tetap disimpan di Upstash Redis; draft lokal tidak menggantikan konfigurasi database tersebut.
+Draft kuis disimpan otomatis, dan kuis yang sudah lengkap bisa disimpan ke daftar **Kuis tersimpan** untuk dibuka, diedit, atau dihapus nanti. Draft dan daftar kuis tersimpan berada di browser/perangkat yang sama, bukan disinkronkan ke perangkat lain. Sesi game aktif tetap disimpan di Upstash Redis; penyimpanan kuis lokal tidak menggantikan konfigurasi database tersebut.
 
 ## Aturan kuis
 
